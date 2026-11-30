@@ -82,6 +82,35 @@ async def current_user(
     return await current_user_from_access(store, token)
 
 
+async def get_domain_scope(
+    authorization: Annotated[str | None, Header()] = None,
+    store: Annotated[IdentityStore, Depends(get_identity_store)] = None,
+) -> AuthenticatedUser | None:
+    """Return the authenticated clinic scope for domain APIs.
+
+    Demo mode intentionally keeps the public in-memory fixtures unauthenticated.
+    Every non-demo request must instead provide a valid access token whose user
+    carries a clinic scope.
+    """
+    if get_settings().demo_mode:
+        return None
+    token = bearer_token(authorization)
+    return await current_user_from_access(store, token)
+
+
+def require_domain_permission(*required: str):
+    async def dependency(
+        scope: Annotated[AuthenticatedUser | None, Depends(get_domain_scope)],
+    ) -> AuthenticatedUser | None:
+        if scope is None:
+            return None
+        if scope.clinic_id is None or ("*" not in scope.permissions and not set(required).issubset(scope.permissions)):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
+        return scope
+
+    return dependency
+
+
 def require_auth_permissions(*required: str):
     async def dependency(user: Annotated[AuthenticatedUser, Depends(current_user)]) -> AuthenticatedUser:
         if "*" not in user.permissions and not set(required).issubset(user.permissions):

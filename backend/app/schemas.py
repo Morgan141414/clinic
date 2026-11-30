@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class DemoModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
 
 
 class Patient(DemoModel):
@@ -14,14 +14,14 @@ class Patient(DemoModel):
     display_name: str
     birth_date: date | None = None
     phone: str | None = None
-    status: Literal["demo"] = "demo"
+    status: Literal["demo", "active"] = "active"
 
 
 class Doctor(DemoModel):
     id: UUID
     display_name: str
     specialty: str
-    status: Literal["demo"] = "demo"
+    status: Literal["demo", "active"] = "active"
 
 
 AppointmentStatus = Literal["new", "confirmed", "completed", "cancelled", "no_show"]

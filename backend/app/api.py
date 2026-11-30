@@ -1,9 +1,16 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
 
-from .repositories import gbdfl_provider, repository
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .auth_api import require_domain_permission
+from .db.session import get_db_session
+from .repositories import AppointmentRepository, DoctorRepository, PatientRepository, gbdfl_provider, repository
 from .schemas import Appointment, AppointmentCreate, Doctor, GBDflLookupRequest, GBDflPerson, Odontogram, Patient, TreatmentPlan
+from .security import AuthenticatedUser
+from .services.appointment_service import AppointmentConflictError, AppointmentService
 from .services.appointments import has_doctor_conflict
 from .core.config import settings
 
@@ -16,40 +23,74 @@ def require_demo_mode() -> None:
 
 
 @router.get("/patients", response_model=list[Patient], tags=["patients"])
-async def list_patients() -> list[Patient]:
-    require_demo_mode()
-    return list(repository.patients.values())
+async def list_patients(
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("patients:read"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[Patient]:
+    if scope is None:
+        return list(repository.patients.values())
+    return await PatientRepository.list(session, scope.clinic_id)
 
 
 @router.get("/patients/{patient_id}", response_model=Patient, tags=["patients"])
-async def get_patient(patient_id: UUID) -> Patient:
-    require_demo_mode()
-    patient = repository.patients.get(patient_id)
+async def get_patient(
+    patient_id: UUID,
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("patients:read"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Patient:
+    if scope is None:
+        patient = repository.patients.get(patient_id)
+    else:
+        patient = await PatientRepository.get(session, scope.clinic_id, patient_id)
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
     return patient
 
 
 @router.get("/doctors", response_model=list[Doctor], tags=["doctors"])
-async def list_doctors() -> list[Doctor]:
-    require_demo_mode()
-    return list(repository.doctors.values())
+async def list_doctors(
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("doctors:read"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[Doctor]:
+    if scope is None:
+        return list(repository.doctors.values())
+    return await DoctorRepository.list(session, scope.clinic_id)
 
 
 @router.get("/appointments", response_model=list[Appointment], tags=["appointments"])
-async def list_appointments() -> list[Appointment]:
-    require_demo_mode()
-    return list(repository.appointments.values())
+async def list_appointments(
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("appointments:read"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[Appointment]:
+    if scope is None:
+        return list(repository.appointments.values())
+    return await AppointmentRepository.list(session, scope.clinic_id)
 
 
 @router.post("/appointments", response_model=Appointment, status_code=status.HTTP_201_CREATED, tags=["appointments"])
-async def create_appointment(payload: AppointmentCreate) -> Appointment:
-    require_demo_mode()
-    if payload.patient_id not in repository.patients or payload.doctor_id not in repository.doctors:
-        raise HTTPException(status_code=404, detail="Demo patient or doctor not found")
-    if has_doctor_conflict(list(repository.appointments.values()), payload.doctor_id, payload.starts_at, payload.duration_minutes):
-        raise HTTPException(status_code=409, detail="Doctor already has an appointment at this time")
-    return repository.create_appointment(payload.model_dump())
+async def create_appointment(
+    payload: AppointmentCreate,
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("appointments:write"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Appointment:
+    if scope is None:
+        if payload.patient_id not in repository.patients or payload.doctor_id not in repository.doctors:
+            raise HTTPException(status_code=404, detail="Demo patient or doctor not found")
+        if has_doctor_conflict(list(repository.appointments.values()), payload.doctor_id, payload.starts_at, payload.duration_minutes):
+            raise HTTPException(status_code=409, detail="Doctor already has an appointment at this time")
+        return repository.create_appointment(payload.model_dump())
+    try:
+        appointment = await AppointmentService(session).create(
+            payload,
+            clinic_id=scope.clinic_id,
+            patient_id=payload.patient_id,
+            doctor_id=payload.doctor_id,
+        )
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except AppointmentConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return Appointment.model_validate(appointment)
 
 
 @router.get("/patients/{patient_id}/treatment-plans", response_model=list[TreatmentPlan], tags=["treatment-plans"])

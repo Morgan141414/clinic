@@ -19,11 +19,11 @@ from .security import hash_password
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "super_admin": ("*",),
     "owner": (
-        "patients:read", "patients:write", "appointments:read", "appointments:write",
+        "patients:read", "patients:write", "doctors:read", "appointments:read", "appointments:write",
         "finance:read", "finance:write", "users:read", "users:write", "content:write",
     ),
-    "administrator": ("patients:read", "patients:write", "appointments:read", "appointments:write"),
-    "dentist": ("patients:read", "medical:read", "medical:write", "appointments:read"),
+    "administrator": ("patients:read", "patients:write", "doctors:read", "appointments:read", "appointments:write"),
+    "dentist": ("patients:read", "medical:read", "medical:write", "doctors:read", "appointments:read"),
     "accountant": ("finance:read", "finance:write"),
     "marketing_manager": ("content:read", "content:write"),
 }
