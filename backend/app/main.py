@@ -24,4 +24,4 @@ app.include_router(router, prefix="/api/v1")
 
 @app.get("/health", tags=["system"])
 async def health() -> dict[str, str | bool]:
-    return {"status": "ok", "demo_mode": True, "service": "dental-atelier-api"}
+    return {"status": "ok", "demo_mode": settings.demo_mode, "service": "dental-atelier-api"}

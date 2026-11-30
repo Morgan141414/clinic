@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from .repositories import gbdfl_provider, repository
 from .schemas import Appointment, AppointmentCreate, Doctor, GBDflLookupRequest, GBDflPerson, Odontogram, Patient, TreatmentPlan
+from .services.appointments import has_doctor_conflict
 
 router = APIRouter()
 
@@ -35,9 +36,8 @@ async def list_appointments() -> list[Appointment]:
 async def create_appointment(payload: AppointmentCreate) -> Appointment:
     if payload.patient_id not in repository.patients or payload.doctor_id not in repository.doctors:
         raise HTTPException(status_code=404, detail="Demo patient or doctor not found")
-    for existing in repository.appointments.values():
-        if existing.doctor_id == payload.doctor_id and existing.starts_at == payload.starts_at and existing.status not in {"cancelled", "no_show"}:
-            raise HTTPException(status_code=409, detail="Doctor already has an appointment at this time")
+    if has_doctor_conflict(list(repository.appointments.values()), payload.doctor_id, payload.starts_at, payload.duration_minutes):
+        raise HTTPException(status_code=409, detail="Doctor already has an appointment at this time")
     return repository.create_appointment(payload.model_dump())
 
 
