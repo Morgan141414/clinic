@@ -1,0 +1,27 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .api import router
+from .core.config import settings
+
+
+app = FastAPI(
+    title="Dental Atelier API",
+    version="0.1.0",
+    description="Safe in-memory MVP API using fictional demonstration data only.",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
+app.include_router(router, prefix="/api/v1")
+
+
+@app.get("/health", tags=["system"])
+async def health() -> dict[str, str | bool]:
+    return {"status": "ok", "demo_mode": True, "service": "dental-atelier-api"}
