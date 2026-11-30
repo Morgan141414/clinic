@@ -1,3 +1,21 @@
-from .domain import Appointment, AppointmentStatus, Clinic, Doctor, Patient, Permission, RefreshSession, Role, User
+from .domain import (
+    Appointment,
+    AppointmentStatus,
+    Clinic,
+    Diagnosis,
+    Doctor,
+    MedicalRecordVersion,
+    Patient,
+    Permission,
+    RefreshSession,
+    Role,
+    ToothState,
+    ToothSurfaceState,
+    User,
+)
 
-__all__ = ["Appointment", "AppointmentStatus", "Clinic", "Doctor", "Patient", "Permission", "RefreshSession", "Role", "User"]
+__all__ = [
+    "Appointment", "AppointmentStatus", "Clinic", "Diagnosis", "Doctor",
+    "MedicalRecordVersion", "Patient", "Permission", "RefreshSession", "Role",
+    "ToothState", "ToothSurfaceState", "User",
+]

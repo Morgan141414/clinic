@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, String, Table, Text, Uuid
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Table, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db.base import Base
@@ -116,3 +116,76 @@ class Appointment(Base):
     status: Mapped[AppointmentStatus] = mapped_column(String(20), default=AppointmentStatus.NEW, nullable=False)
     patient: Mapped[Patient] = relationship(back_populates="appointments")
     doctor: Mapped[Doctor] = relationship(back_populates="appointments")
+
+
+class MedicalRecordVersion(Base):
+    """Immutable clinical snapshot for a patient.
+
+    There is deliberately no update/delete API for this entity.  A correction
+    is represented by a new version that points to the previous version.
+    """
+
+    __tablename__ = "medical_record_versions"
+    __table_args__ = (
+        UniqueConstraint("patient_id", "version", name="uq_medical_record_versions_patient_version"),
+        Index("ix_medical_record_versions_clinic_patient", "clinic_id", "patient_id", "version"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    patient_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("patients.id", ondelete="RESTRICT"), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    author_user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    previous_version_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("medical_record_versions.id", ondelete="RESTRICT"), nullable=True)
+    change_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    diagnoses: Mapped[list["Diagnosis"]] = relationship(back_populates="record_version", cascade="all, delete-orphan")
+    tooth_states: Mapped[list["ToothState"]] = relationship(back_populates="record_version", cascade="all, delete-orphan")
+
+
+class Diagnosis(Base):
+    __tablename__ = "diagnoses"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    patient_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("patients.id", ondelete="RESTRICT"), nullable=False, index=True)
+    record_version_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("medical_record_versions.id", ondelete="RESTRICT"), nullable=False, index=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(240), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    record_version: Mapped[MedicalRecordVersion] = relationship(back_populates="diagnoses")
+
+
+class ToothState(Base):
+    __tablename__ = "tooth_states"
+    __table_args__ = (
+        UniqueConstraint("record_version_id", "tooth", name="uq_tooth_states_version_tooth"),
+        CheckConstraint("tooth ~ '^(1[1-8]|2[1-8]|3[1-8]|4[1-8])$'", name="ck_tooth_states_fdi_tooth"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    patient_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("patients.id", ondelete="RESTRICT"), nullable=False, index=True)
+    record_version_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("medical_record_versions.id", ondelete="RESTRICT"), nullable=False, index=True)
+    tooth: Mapped[str] = mapped_column(String(2), nullable=False)
+    condition: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    record_version: Mapped[MedicalRecordVersion] = relationship(back_populates="tooth_states")
+    surfaces: Mapped[list["ToothSurfaceState"]] = relationship(back_populates="tooth_state", cascade="all, delete-orphan")
+
+
+class ToothSurfaceState(Base):
+    __tablename__ = "tooth_surface_states"
+    __table_args__ = (
+        UniqueConstraint("tooth_state_id", "surface", name="uq_tooth_surface_states_tooth_surface"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    tooth_state_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("tooth_states.id", ondelete="RESTRICT"), nullable=False, index=True)
+    surface: Mapped[str] = mapped_column(String(16), nullable=False)
+    condition: Mapped[str] = mapped_column(String(32), nullable=False)
+    tooth_state: Mapped[ToothState] = relationship(back_populates="surfaces")

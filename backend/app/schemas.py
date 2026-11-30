@@ -58,7 +58,11 @@ class TreatmentPlan(DemoModel):
     paid_kzt: int = Field(ge=0)
 
 
-ToothCondition = Literal["healthy", "caries", "pulpitis", "filling", "crown", "missing", "needs_treatment"]
+ToothCondition = Literal[
+    "healthy", "caries", "pulpitis", "periodontitis", "filling", "crown",
+    "implant", "missing", "needs_treatment",
+]
+ToothSurface = Literal["occlusal", "mesial", "distal", "vestibular", "oral"]
 
 
 class ToothState(DemoModel):
@@ -73,6 +77,48 @@ class Odontogram(DemoModel):
     notation: Literal["FDI"] = "FDI"
     teeth: list[ToothState]
     version: int = Field(ge=1)
+
+
+class ToothSurfaceState(DemoModel):
+    surface: ToothSurface
+    condition: ToothCondition
+
+
+class MedicalToothState(DemoModel):
+    tooth: str = Field(pattern=r"^(1[1-8]|2[1-8]|3[1-8]|4[1-8])$")
+    condition: ToothCondition
+    surfaces: list[ToothSurfaceState] = Field(default_factory=list)
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class DiagnosisCreate(DemoModel):
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=240)
+    note: str | None = Field(default=None, max_length=4000)
+
+
+class Diagnosis(DiagnosisCreate):
+    id: UUID
+    created_by_id: UUID
+    created_at: datetime
+
+
+class MedicalRecordVersionCreate(DemoModel):
+    change_reason: str = Field(min_length=1, max_length=2000)
+    diagnoses: list[DiagnosisCreate] = Field(default_factory=list)
+    teeth: list[MedicalToothState] = Field(default_factory=list)
+
+
+class MedicalRecordVersion(DemoModel):
+    id: UUID
+    patient_id: UUID
+    version: int = Field(ge=1)
+    author_user_id: UUID
+    previous_version_id: UUID | None = None
+    change_reason: str
+    changed_at: datetime
+    diagnoses: list[Diagnosis] = Field(default_factory=list)
+    teeth: list[MedicalToothState] = Field(default_factory=list)
 
 
 class GBDflLookupRequest(DemoModel):

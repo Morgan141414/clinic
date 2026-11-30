@@ -8,10 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth_api import require_domain_permission
 from .db.session import get_db_session
 from .repositories import AppointmentRepository, DoctorRepository, PatientRepository, gbdfl_provider, repository
-from .schemas import Appointment, AppointmentCreate, Doctor, GBDflLookupRequest, GBDflPerson, Odontogram, Patient, TreatmentPlan
+from .schemas import Appointment, AppointmentCreate, Doctor, GBDflLookupRequest, GBDflPerson, MedicalRecordVersion, MedicalRecordVersionCreate, Odontogram, Patient, TreatmentPlan
 from .security import AuthenticatedUser
 from .services.appointment_service import AppointmentConflictError, AppointmentService
 from .services.appointments import has_doctor_conflict
+from .services.medical_records import MedicalRecordService
 from .core.config import settings
 
 router = APIRouter()
@@ -114,6 +115,37 @@ async def get_odontogram(patient_id: UUID) -> Odontogram:
     if not odontogram:
         raise HTTPException(status_code=404, detail="Odontogram not found")
     return odontogram
+
+
+@router.get("/patients/{patient_id}/medical-records", response_model=list[MedicalRecordVersion], tags=["medical-records"])
+async def list_medical_records(
+    patient_id: UUID,
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("medical:read"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[MedicalRecordVersion]:
+    if scope is None:
+        raise HTTPException(status_code=503, detail="Medical records require authenticated storage")
+    return await MedicalRecordService(session).list_versions(patient_id, scope.clinic_id)
+
+
+@router.post("/patients/{patient_id}/medical-records", response_model=MedicalRecordVersion, status_code=status.HTTP_201_CREATED, tags=["medical-records"])
+async def create_medical_record(
+    patient_id: UUID,
+    payload: MedicalRecordVersionCreate,
+    scope: Annotated[AuthenticatedUser | None, Depends(require_domain_permission("medical:write"))],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MedicalRecordVersion:
+    if scope is None:
+        raise HTTPException(status_code=503, detail="Medical records require authenticated storage")
+    try:
+        return await MedicalRecordService(session).create_version(
+            patient_id=patient_id,
+            clinic_id=scope.clinic_id,
+            author_user_id=scope.id,
+            payload=payload,
+        )
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @router.post("/integrations/gbdfl/lookup", response_model=GBDflPerson, tags=["integrations"])
