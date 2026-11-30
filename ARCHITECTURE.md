@@ -1,44 +1,88 @@
-# Архитектура DCMS
+# Архитектура — Dental Atelier DCMS
 
-## Цель
+## Обзор
 
-DCMS объединяет публичный сайт и внутреннюю CRM вокруг единой предметной модели клиники. Публичные маршруты используют только опубликованный контент и доступные слоты; CRM работает через защищённый API.
-
-## Контуры
-
-```text
-Browser
-  ├─ Public React app ──┐
-  └─ CRM React app ─────┼─ FastAPI REST API ── PostgreSQL
-                        ├─ Redis (cache/locks, future MVP+)
-                        ├─ Object storage (media/documents)
-                        └─ External adapters (GBDFL, messaging, payments)
+```
+┌──────────────────────────────────────────────────┐
+│                   NGINX (port 8080)               │
+│  ┌────────────────┐  ┌─────────────────────────┐ │
+│  │  Static Files   │  │  Reverse Proxy /api/    │ │
+│  │  React SPA      │  │  → FastAPI (port 8000)  │ │
+│  └────────────────┘  └─────────────────────────┘ │
+└──────────────────────────────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+   PostgreSQL           Redis             S3 Storage
+   (port 5432)       (port 6379)         (images)
 ```
 
-Frontend организуется по feature-based структуре: `app`, `pages`, `features`, `components`, `services`, `types`. Backend разделяется на `api`, `schemas`, `services`, `repositories`, `models`, `permissions`, `integrations` и `tasks`.
+## Frontend Architecture
 
-## Доменная модель
+React SPA с двумя доменами маршрутов:
 
-Главные агрегаты: `Clinic`, `User/Role`, `Patient`, `Doctor`, `Appointment`, `TreatmentPlan`, `OdontogramVersion`, `Payment`, `Promotion`, `MediaAsset`, `AuditLog`. Медицинская карта пациента и одонтограмма принадлежат пациенту; записи, платежи и план лечения дополнительно связаны с филиалом и автором действия.
+- `/` — Публичный сайт (PublicLayout)
+- `/admin/*` — CRM (AdminLayout, защищён авторизацией)
 
-## Ключевые инварианты
+### Feature-based structure
 
-- нельзя создать запись вне доступности врача, кабинета или кресла;
-- нельзя создать пересекающиеся записи для одного врача, кресла или ограниченного оборудования;
-- медицинскую запись нельзя физически удалить или изменить без новой версии;
-- диагнозы, планы лечения и изменения одонтограммы подтверждаются пользователем с медицинским правом;
-- публичная запись не получает доступ к медицинским данным;
-- все даты сохраняются в UTC, клиническое отображение — `Asia/Almaty`.
+```
+frontend/src/
+├── components/ui/     — shadcn/ui базовые компоненты
+├── layouts/           — PublicLayout, AdminLayout
+├── pages/
+│   ├── public/        — Страницы публичного сайта
+│   └── admin/         — Страницы CRM
+├── features/          — Доменные модули (patients, appointments, etc.)
+├── hooks/             — Общие хуки (useAuth, etc.)
+├── services/          — API client
+└── lib/               — Утилиты и дизайн-токены
+```
 
-## События и интеграции
+## Backend Architecture
 
-Внешние системы подключаются через адаптеры с интерфейсами и mock-реализациями. `GBDFLProvider` на MVP заменяется `MockGBDFLProvider`; реальные запросы запрещены до юридического основания, договора и технического доступа. Уведомления и платежи аналогично не должны маскироваться под production-интеграцию.
+```
+backend/app/
+├── main.py            — FastAPI application
+├── core/config.py     — Pydantic Settings
+├── db/                — Database engine, session, base
+├── models/domain.py   — SQLAlchemy ORM models
+├── schemas.py         — Pydantic request/response schemas
+├── repositories.py    — Data access layer
+├── services/          — Business logic layer
+├── auth.py            — Identity stores
+├── auth_api.py        — Auth endpoints + RBAC
+├── api.py             — Domain API endpoints
+├── integrations/      — External services (GBD FL, etc.)
+└── tasks/             — Background tasks
+```
 
-## Надёжность
+### Слои
 
-PostgreSQL — источник истины. Redis не должен быть единственным хранилищем. Медиа и документы хранятся в S3-совместимом хранилище, в БД — только метаданные и ссылки. Для production потребуются резервное копирование, восстановление, HTTPS, секрет-хранилище, мониторинг и разделение окружений.
+1. **API Layer** (api.py, auth_api.py) — HTTP, валидация, авторизация
+2. **Service Layer** (services/) — Бизнес-логика, транзакции
+3. **Repository Layer** (repositories.py) — Доступ к данным
+4. **Model Layer** (models/) — ORM-сущности
 
-## Эволюция
+## Security
 
-MVP сначала закрывает запись, пациентов, врачей, медицинскую историю, одонтограмму, планы лечения и контент. GDPR/локализация данных, ГБД ФЛ, склад, кампании, мультифилиальность и личный кабинет фиксируются как future work и не должны быть представлены как готовые функции.
+- JWT: Access (15 мин) + Refresh (14 дней)
+- Argon2id для паролей
+- RBAC на backend для каждого endpoint
+- Rate limiting через Redis
+- Audit log для медицинских данных
+- clinic_id isolation для мультифилиальности
 
+## Database
+
+PostgreSQL 16 с именованными ограничениями.  
+Все миграции через Alembic.  
+Медицинские данные версионируемые (append-only).
+
+## Deployment
+
+Docker Compose с 4 сервисами:
+- `db` — PostgreSQL
+- `redis` — Redis
+- `api` — FastAPI (read-only container, no-new-privileges)
+- `web` — Nginx + React static files

@@ -6,7 +6,10 @@ from .domain import (
     Doctor,
     MedicalRecordVersion,
     Patient,
+    PatientConsent,
     Permission,
+    PublicBookingRequest,
+    PublicBookingStatus,
     RefreshSession,
     Role,
     ToothState,
@@ -16,6 +19,6 @@ from .domain import (
 
 __all__ = [
     "Appointment", "AppointmentStatus", "Clinic", "Diagnosis", "Doctor",
-    "MedicalRecordVersion", "Patient", "Permission", "RefreshSession", "Role",
+    "MedicalRecordVersion", "Patient", "PatientConsent", "Permission", "PublicBookingRequest", "PublicBookingStatus", "RefreshSession", "Role",
     "ToothState", "ToothSurfaceState", "User",
 ]

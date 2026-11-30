@@ -1,8 +1,9 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+import re
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class DemoModel(BaseModel):
@@ -41,6 +42,73 @@ class AppointmentCreate(DemoModel):
     doctor_id: UUID
     starts_at: datetime
     duration_minutes: int = Field(default=60, ge=15, le=480)
+
+
+class PublicBookingContact(DemoModel):
+    """Minimal contact data for a callback; no medical or identity fields."""
+
+    name: str = Field(min_length=1, max_length=200)
+    phone: str = Field(min_length=8, max_length=32)
+    email: str | None = Field(default=None, max_length=320)
+
+    @field_validator("name", "phone", "email", mode="before")
+    @classmethod
+    def strip_text(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_phone(cls, value: str) -> str:
+        normalized = re.sub(r"[\s().-]", "", value)
+        if normalized.startswith("00"):
+            normalized = "+" + normalized[2:]
+        if not re.fullmatch(r"\+?[1-9]\d{7,14}", normalized):
+            raise ValueError("Phone must be an international number")
+        return normalized
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Invalid email")
+        return value.casefold() if value else value
+
+
+class PublicBookingCreate(DemoModel):
+    """Validated public request; extra fields reject IIN and diagnoses."""
+
+    service: str = Field(min_length=1, max_length=120)
+    doctor_id: UUID
+    starts_at: datetime
+    contact: PublicBookingContact
+    consent_version: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    consent_text_hash: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+
+    @field_validator("service", "consent_version", mode="before")
+    @classmethod
+    def strip_required_text(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("starts_at")
+    @classmethod
+    def require_future_aware_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("starts_at must include a timezone")
+        if value <= datetime.now(timezone.utc):
+            raise ValueError("starts_at must be in the future")
+        return value.astimezone(timezone.utc)
+
+    @field_validator("consent_text_hash")
+    @classmethod
+    def normalize_hash(cls, value: str) -> str:
+        return value.casefold()
+
+
+class PublicBookingAcknowledgement(DemoModel):
+    """Non-enumerating acknowledgement returned to a public visitor."""
+
+    reference: UUID
+    status: Literal["received"] = "received"
 
 
 class TreatmentItem(DemoModel):

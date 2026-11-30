@@ -1,48 +1,56 @@
-# Database Schema — MVP
+# Dental Atelier DCMS — Database Schema
+
+## Текущие таблицы (реализованы)
+
+### Core
+- `clinics` — Филиалы клиники
+- `users` — Пользователи системы (сотрудники)
+- `roles` — Роли (super_admin, owner, administrator, dentist, etc.)
+- `permissions` — Права доступа
+- `user_roles` — M2M связь пользователей и ролей
+- `role_permissions` — M2M связь ролей и прав
+- `refresh_sessions` — JWT refresh сессии
+
+### Patients
+- `patients` — Пациенты (ФИО, ИИН зашифрован, контакты)
+- `patient_consents` — Согласия на обработку персональных данных
+
+### Appointments
+- `appointments` — Записи на приём
+- `doctors` — Врачи
+- `rooms` — Кабинеты
+- `dental_chairs` — Стоматологические кресла
+
+### Medical Records (append-only)
+- `medical_record_versions` — Версии медицинских записей
+- `diagnoses` — Диагнозы (привязаны к версии записи)
+- `tooth_states` — Состояния зубов (привязаны к версии записи)
+- `tooth_surface_states` — Состояния поверхностей зубов
+
+### Public Booking
+- `public_booking_requests` — Заявки с публичного сайта
+
+## Запланированные таблицы
+
+- `services` — Услуги клиники
+- `doctor_schedules` — Графики работы врачей
+- `doctor_breaks` — Перерывы и отпуска
+- `treatment_plans` — Планы лечения
+- `treatment_items` — Процедуры в плане
+- `payments` — Платежи
+- `invoices` — Счета
+- `promotions` — Акции
+- `reviews` — Отзывы
+- `media` — Медиатека
+- `notifications` — Уведомления
+- `audit_logs` — Журнал действий
 
 ## Принципы
 
-PostgreSQL — источник истины. Все таблицы имеют UUID primary key, `created_at`, `updated_at` в UTC; бизнес-данные клиники несут `clinic_id`. Схема меняется только миграциями Alembic.
-
-## Основные таблицы
-
-| Таблица | Назначение | Важные связи |
-|---|---|---|
-| `clinics` | филиал/клиника | владелец врачей, кабинетов, услуг |
-| `users` | учётные записи сотрудников | роли, audit logs |
-| `roles`, `permissions`, `role_permissions` | RBAC | many-to-many |
-| `patients` | демографические данные | clinic, consents, records |
-| `patient_consents` | согласия и версия текста | patient, purpose |
-| `patient_medical_record_versions` | версия медкарты | patient, author, previous_version |
-| `doctors` | профиль врача | user, clinic |
-| `doctor_schedules`, `doctor_breaks` | доступность | doctor |
-| `rooms`, `chairs` | ресурс записи | clinic |
-| `services` | услуги, цены, duration | clinic, publication state |
-| `appointments`, `appointment_status_history` | записи и история статусов | patient, doctor, room, chair, service |
-| `treatment_plans`, `treatment_items` | планы лечения | patient, author, service, tooth |
-| `odontogram_versions`, `tooth_conditions`, `tooth_surfaces` | версионируемая зубная карта | patient, version, FDI tooth |
-| `payments`, `invoices` | финансы | patient, appointment, plan |
-| `promotions`, `reviews`, `media` | управляемый контент | clinic, media references |
-| `audit_logs` | неизменяемый журнал действий | actor, clinic, resource |
-
-## Одонтограмма
-
-Постоянные зубы используют FDI/ISO 3950: 11–18, 21–28, 31–38, 41–48. Состояние поверхности хранится отдельно для `occlusal`, `mesial`, `distal`, `vestibular`, `oral`. Снимок версии должен позволять восстановить состояние на конкретный момент и сравнить версии. Молочные зубы — future work, отдельный тип набора, не смешивать с постоянными.
-
-## Ограничения целостности
-
-- unique `(clinic_id, external_id)` для импортируемых сущностей;
-- unique FDI tooth внутри одной версии одонтограммы;
-- check: сумма платежей не отрицательна, цена и duration не отрицательны;
-- check: `valid_to > valid_from` для расписаний;
-- exclusion/transaction lock или эквивалентная серверная проверка для пересекающихся ресурсов записи;
-- `audit_logs` append-only: приложению запрещены UPDATE/DELETE.
-
-## Чувствительные данные
-
-ИИН, медицинские сведения и документы имеют отдельные поля/таблицы, минимальные индексы и ограниченный доступ. Не логировать их значения. Шифрование at rest, retention, локализация и трансграничная репликация требуют отдельного legal/security решения и помечены future work.
-
-## Demo fixtures
-
-Fixtures используют только синтетические записи с префиксом `DEMO-`. Реальные персональные данные и снимки запрещены. Mock GBDFL не создаёт записи пациентов автоматически и возвращает только явно обозначенный демонстрационный ответ.
-
+1. UUID как primary key (uuid4)
+2. `clinic_id` — обязательный FK для мультифилиальности
+3. Все даты — `DateTime(timezone=True)`, хранение в UTC
+4. ИИН — зашифрован (`iin_encrypted`)
+5. Медицинские данные — append-only, версионируемые
+6. Именованные constraints через naming convention
+7. Все изменения — через Alembic миграции

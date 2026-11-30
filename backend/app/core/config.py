@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     seed_admin_email: str | None = None
     seed_admin_password: SecretStr | None = None
     seed_clinic_name: str = "Dental Atelier"
+    public_booking_clinic_id: str | None = None
+    public_booking_rate_limit: int = Field(default=5, ge=1, le=100)
+    public_booking_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    redis_url: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -50,6 +54,10 @@ class Settings(BaseSettings):
             raise ValueError("CLINIC_AUTH_BACKEND=memory requires CLINIC_DEMO_MODE=true")
         if self.environment == "production" and self.demo_mode:
             raise ValueError("Production must not run in demo mode")
+        if not self.demo_mode and not self.redis_url:
+            raise ValueError("CLINIC_REDIS_URL is required outside demo mode")
+        if not self.demo_mode and not self.public_booking_clinic_id:
+            raise ValueError("CLINIC_PUBLIC_BOOKING_CLINIC_ID is required outside demo mode")
         if self.jwt_algorithm != "HS256":
             raise ValueError("Only the configured HS256 scaffold is supported")
         return self

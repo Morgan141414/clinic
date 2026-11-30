@@ -1,10 +1,38 @@
+# Dependencies
 node_modules/
-dist/
 .venv/
 __pycache__/
-*.py[cod]
-.env
-.pytest_cache/
-*.tsbuildinfo
-.DS_Store
 
+# Build output
+dist/
+dist-node/
+
+# Environment
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.pytest_cache/
+htmlcov/
+.coverage
+
+# TypeScript
+tsconfig.app.tsbuildinfo
+tsconfig.tsbuildinfo
+
+# Logs
+*.log

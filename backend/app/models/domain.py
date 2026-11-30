@@ -16,6 +16,14 @@ class AppointmentStatus(StrEnum):
     NO_SHOW = "no_show"
 
 
+class PublicBookingStatus(StrEnum):
+    """Lifecycle of a request submitted by an unauthenticated visitor."""
+
+    RECEIVED = "received"
+    CONFIRMED = "confirmed"
+    DECLINED = "declined"
+
+
 class Clinic(Base):
     __tablename__ = "clinics"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -116,6 +124,63 @@ class Appointment(Base):
     status: Mapped[AppointmentStatus] = mapped_column(String(20), default=AppointmentStatus.NEW, nullable=False)
     patient: Mapped[Patient] = relationship(back_populates="appointments")
     doctor: Mapped[Doctor] = relationship(back_populates="appointments")
+
+
+class PublicBookingRequest(Base):
+    """A pre-appointment request that contains no patient or clinical data.
+
+    Public visitors are not turned into ``Patient`` records automatically.
+    Staff can review this request and create/link a patient only inside an
+    authenticated workflow after the clinic's identity and consent checks.
+    """
+
+    __tablename__ = "public_booking_requests"
+    __table_args__ = (
+        Index("ix_public_booking_requests_clinic_created", "clinic_id", "created_at"),
+        Index("ix_public_booking_requests_doctor_starts_at", "doctor_id", "starts_at"),
+        CheckConstraint(
+            "status IN ('received', 'confirmed', 'declined')",
+            name="ck_public_booking_requests_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    service_code: Mapped[str] = mapped_column(String(120), nullable=False)
+    doctor_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("doctors.id", ondelete="RESTRICT"), nullable=False)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    contact_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    contact_phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    status: Mapped[PublicBookingStatus] = mapped_column(String(20), default=PublicBookingStatus.RECEIVED, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    consent: Mapped["PatientConsent"] = relationship(back_populates="booking_request", uselist=False, cascade="all, delete-orphan")
+
+
+class PatientConsent(Base):
+    """Immutable consent receipt associated with a public booking request.
+
+    Only the version and SHA-256 hash of the consent text are stored. The
+    actual text is served by the public application and must be retained by
+    the content/legal process separately; accepting arbitrary text from the
+    client would make the receipt non-auditable.
+    """
+
+    __tablename__ = "patient_consents"
+    __table_args__ = (
+        UniqueConstraint("booking_request_id", name="uq_patient_consents_booking_request_id"),
+        CheckConstraint("length(consent_version) BETWEEN 1 AND 64", name="ck_patient_consents_version_length"),
+        CheckConstraint("consent_text_hash ~ '^[0-9a-fA-F]{64}$'", name="ck_patient_consents_sha256"),
+        Index("ix_patient_consents_clinic_accepted", "clinic_id", "accepted_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    booking_request_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("public_booking_requests.id", ondelete="RESTRICT"), nullable=False)
+    consent_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    consent_text_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    booking_request: Mapped[PublicBookingRequest] = relationship(back_populates="consent")
 
 
 class MedicalRecordVersion(Base):
