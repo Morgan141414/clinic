@@ -1,3 +1,3 @@
-from .domain import Appointment, AppointmentStatus, Doctor, Patient, Role, User
+from .domain import Appointment, AppointmentStatus, Clinic, Doctor, Patient, Permission, RefreshSession, Role, User
 
-__all__ = ["Appointment", "AppointmentStatus", "Doctor", "Patient", "Role", "User"]
+__all__ = ["Appointment", "AppointmentStatus", "Clinic", "Doctor", "Patient", "Permission", "RefreshSession", "Role", "User"]

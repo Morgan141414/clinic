@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,7 +13,11 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr("demo-only-change-me-before-production")
     access_token_minutes: int = Field(default=15, ge=5, le=60)
     refresh_token_days: int = Field(default=14, ge=1, le=90)
-    environment: str = "development"
+    jwt_algorithm: str = "HS256"
+    auth_backend: Literal["database", "memory"] = "database"
+    environment: Literal["development", "test", "staging", "production"] = "development"
+    database_pool_size: int = Field(default=5, ge=1, le=50)
+    database_max_overflow: int = Field(default=10, ge=0, le=100)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -30,14 +35,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_runtime_safety(self) -> "Settings":
-        if self.demo_mode:
-            return self
         if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
             raise ValueError("CLINIC_DATABASE_URL must point to PostgreSQL when demo mode is disabled")
-        if len(self.secret_key.get_secret_value()) < 32 or self.secret_key.get_secret_value().startswith("demo-only"):
+        if not self.demo_mode and (len(self.secret_key.get_secret_value()) < 32 or self.secret_key.get_secret_value().startswith("demo-only")):
             raise ValueError("CLINIC_SECRET_KEY must be a strong value in non-demo environments")
         if self.environment == "production" and "localhost" in self.database_url:
             raise ValueError("Production must not use a localhost database")
+        if self.environment == "production" and self.auth_backend != "database":
+            raise ValueError("Production must use database-backed identity")
+        if self.jwt_algorithm != "HS256":
+            raise ValueError("Only the configured HS256 scaffold is supported")
         return self
 
 
