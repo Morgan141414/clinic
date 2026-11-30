@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from .core.config import get_settings
 from .db.session import SessionLocal
-from .models.domain import Clinic, Permission, Role, User
+from .models.domain import Clinic, Permission, Role, User, role_permissions, user_roles
 from .security import hash_password
 
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
@@ -61,7 +61,22 @@ async def seed_identity() -> None:
                 role = Role(id=uuid4(), name=role_name)
                 session.add(role)
                 await session.flush()
-            role.permissions = [permissions[name] for name in permission_names]
+            existing_permission_ids = set(
+                await session.scalars(
+                    select(role_permissions.c.permission_id).where(
+                        role_permissions.c.role_id == role.id
+                    )
+                )
+            )
+            for permission_name in permission_names:
+                permission_id = permissions[permission_name].id
+                if permission_id not in existing_permission_ids:
+                    await session.execute(
+                        role_permissions.insert().values(
+                            role_id=role.id,
+                            permission_id=permission_id,
+                        )
+                    )
             roles[role_name] = role
 
         email = settings.seed_admin_email.strip().casefold()
@@ -78,8 +93,19 @@ async def seed_identity() -> None:
             await session.flush()
         elif admin.clinic_id != clinic.id:
             raise RuntimeError("Seed admin already exists in a different clinic")
-        if roles["super_admin"] not in admin.roles:
-            admin.roles.append(roles["super_admin"])
+        has_super_admin = await session.scalar(
+            select(user_roles.c.role_id).where(
+                user_roles.c.user_id == admin.id,
+                user_roles.c.role_id == roles["super_admin"].id,
+            )
+        )
+        if has_super_admin is None:
+            await session.execute(
+                user_roles.insert().values(
+                    user_id=admin.id,
+                    role_id=roles["super_admin"].id,
+                )
+            )
         await session.commit()
 
 
