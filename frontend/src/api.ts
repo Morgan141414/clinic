@@ -38,6 +38,16 @@ const demoOdontogram: Odontogram = {
   version: 1,
 }
 
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 function apiBaseUrl(): string | null {
   const configuredUrl = import.meta.env.VITE_API_URL?.trim()
   if (!configuredUrl) return null
@@ -46,16 +56,17 @@ function apiBaseUrl(): string | null {
   return normalizedUrl.endsWith('/api/v1') ? normalizedUrl : `${normalizedUrl}/api/v1`
 }
 
-async function get<T>(path: string): Promise<T> {
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const baseUrl = apiBaseUrl()
   if (!baseUrl) throw new Error('VITE_API_URL is not configured')
 
   const response = await fetch(`${baseUrl}${path}`, {
     headers: { Accept: 'application/json' },
+    signal,
   })
 
   if (!response.ok) {
-    throw new Error(`API request failed: ${response.status}`)
+    throw new ApiError(`API request failed: ${response.status}`, response.status)
   }
 
   return response.json() as Promise<T>
@@ -64,21 +75,22 @@ async function get<T>(path: string): Promise<T> {
 async function withDemoFallback<T>(request: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await request()
-  } catch {
+  } catch (error) {
+    if (apiBaseUrl()) throw error
     return fallback
   }
 }
 
-export function fetchPatients(): Promise<Patient[]> {
-  return withDemoFallback(() => get<Patient[]>('/patients'), demoPatients)
+export function fetchPatients(signal?: AbortSignal): Promise<Patient[]> {
+  return withDemoFallback(() => get<Patient[]>('/patients', signal), demoPatients)
 }
 
-export function fetchDoctors(): Promise<Doctor[]> {
-  return withDemoFallback(() => get<Doctor[]>('/doctors'), demoDoctors)
+export function fetchDoctors(signal?: AbortSignal): Promise<Doctor[]> {
+  return withDemoFallback(() => get<Doctor[]>('/doctors', signal), demoDoctors)
 }
 
-export function fetchAppointments(): Promise<Appointment[]> {
-  return withDemoFallback(() => get<Appointment[]>('/appointments'), demoAppointments)
+export function fetchAppointments(signal?: AbortSignal): Promise<Appointment[]> {
+  return withDemoFallback(() => get<Appointment[]>('/appointments', signal), demoAppointments)
 }
 
 export function fetchOdontogram(patientId: string): Promise<Odontogram> {

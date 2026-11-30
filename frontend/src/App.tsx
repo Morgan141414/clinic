@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { fetchAppointments, fetchDoctors, fetchPatients } from './api'
-import type { Appointment, Doctor, Patient } from './types'
+import { AuthBoundary } from './app/auth/AuthBoundary'
+import { useCrmData } from './features/crm/hooks/useCrmData'
+import { AsyncState } from './shared/ui/AsyncState'
 
 type Mode = 'public' | 'crm'
 
@@ -18,17 +19,29 @@ const appointments = [
 ]
 
 function App() {
-  const [mode, setMode] = useState<Mode>('public')
+  const [mode, setMode] = useState<Mode>(() => window.location.pathname.startsWith('/crm') ? 'crm' : 'public')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bookingOpen, setBookingOpen] = useState(false)
+
+  useEffect(() => {
+    const onPopState = () => setMode(window.location.pathname.startsWith('/crm') ? 'crm' : 'public')
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  const navigate = (nextMode: Mode) => {
+    const path = nextMode === 'crm' ? '/crm' : '/'
+    window.history.pushState({}, '', path)
+    setMode(nextMode)
+  }
 
   return (
     <div className="app-shell">
       <div className="mode-switcher" aria-label="Режим приложения">
-        <button className={mode === 'public' ? 'active' : ''} onClick={() => setMode('public')}>Публичный сайт</button>
-        <button className={mode === 'crm' ? 'active' : ''} onClick={() => setMode('crm')}>CRM кабинет</button>
+        <button className={mode === 'public' ? 'active' : ''} onClick={() => navigate('public')}>Публичный сайт</button>
+        <button className={mode === 'crm' ? 'active' : ''} onClick={() => navigate('crm')}>CRM кабинет</button>
       </div>
-      {mode === 'public' ? <PublicSite onBook={() => setBookingOpen(true)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} /> : <CrmShell />}
+      {mode === 'public' ? <PublicSite onBook={() => setBookingOpen(true)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} /> : <AuthBoundary><CrmShell /></AuthBoundary>}
       {bookingOpen && <BookingModal close={() => setBookingOpen(false)} />}
     </div>
   )
@@ -60,17 +73,7 @@ function PublicSite({ onBook, menuOpen, setMenuOpen }: { onBook: () => void; men
 }
 
 function CrmShell() {
-  const [patients, setPatients] = useState<Patient[]>([])
-  const [doctors, setDoctors] = useState<Doctor[]>([])
-  const [apiAppointments, setApiAppointments] = useState<Appointment[]>([])
-
-  useEffect(() => {
-    void Promise.all([fetchPatients(), fetchDoctors(), fetchAppointments()]).then(([nextPatients, nextDoctors, nextAppointments]) => {
-      setPatients(nextPatients)
-      setDoctors(nextDoctors)
-      setApiAppointments(nextAppointments)
-    })
-  }, [])
+  const { patients, doctors, appointments: apiAppointments, loading, error, reload } = useCrmData()
 
   const displayedAppointments = apiAppointments.length > 0
     ? apiAppointments.map((item, index) => ({
@@ -82,11 +85,11 @@ function CrmShell() {
     }))
     : appointments
 
-  return <main className="crm"><aside className="sidebar"><Brand /><div className="workspace-label">WORKSPACE</div><div className="side-nav"><a className="selected" href="#crm"><span>◈</span> Обзор</a><a href="#crm"><span>▦</span> Расписание <b>{displayedAppointments.length}</b></a><a href="#crm"><span>♙</span> Пациенты <b>{patients.length || 6}</b></a><a href="#crm"><span>♧</span> Врачи <b>{doctors.length || 4}</b></a><a href="#crm"><span>◒</span> Планы лечения</a><a href="#crm"><span>₸</span> Финансы</a></div><div className="workspace-label">УПРАВЛЕНИЕ САЙТОМ</div><div className="side-nav muted"><a href="#crm"><span>▧</span> Услуги и цены</a><a href="#crm"><span>◫</span> Акции</a><a href="#crm"><span>◌</span> Медиатека</a></div><div className="user-card"><div className="user-avatar">АМ</div><div><b>Аманат</b><span>Администратор</span></div><span>•••</span></div></aside><section className="crm-content"><header className="crm-header"><button className="crumb">⌂ / Обзор</button><div className="crm-header-actions"><span className="status-dot" /> Клиника открыта <button className="icon-button">⌕</button><button className="icon-button notification">♢<i /></button></div></header><div className="crm-body"><div className="crm-title"><div><div className="eyebrow"><span /> ПОНЕДЕЛЬНИК, 18 НОЯБРЯ 2024</div><h1>Добрый день, Аманат <span>✦</span></h1><p>Вот что происходит в Dental Atelier сегодня.</p></div><button className="button">+ Новая запись</button></div><div className="metric-grid"><Metric value="18" label="Записи сегодня" change="+12%" icon="◷" /><Metric value={String(patients.length || 6).padStart(2, '0')} label="Новые пациенты" change="+8%" icon="♙" /><Metric value="₸ 842 500" label="Выручка за день" change="+18%" icon="₸" /><Metric value="92%" label="Загрузка врачей" change="+4%" icon="◌" /></div><div className="dashboard-grid"><section className="panel appointments"><div className="panel-head"><div><h2>Ближайшие записи</h2><p>Сегодня, 18 ноября · данные API/demo</p></div><a href="#crm">Все записи ↗</a></div><div className="appointment-list">{displayedAppointments.map((item) => <div className="appointment" key={item.time + item.name}><time>{item.time}</time><div className={`appointment-avatar ${item.tone}`}>{item.name.slice(0, 1)}</div><div className="appointment-info"><b>{item.name}</b><span>{item.service}</span></div><div className="appointment-doctor"><span>Врач</span><b>{item.doctor}</b></div><span className="more">•••</span></div>)}</div></section><section className="panel occupancy"><div className="panel-head"><div><h2>Загрузка врачей</h2><p>{doctors.length || 4} специалистов в системе</p></div><button className="dots">•••</button></div><div className="donut"><div><strong>78%</strong><span>средняя</span></div></div><div className="legend"><span><i className="navy" /> Приём пациентов <b>64%</b></span><span><i className="sand" /> Свободные окна <b>22%</b></span><span><i className="pale" /> Перерывы <b>14%</b></span></div></section></div></div></section></main>
+  return <main className="crm"><aside className="sidebar"><Brand /><div className="workspace-label">WORKSPACE</div><div className="side-nav"><a className="selected" href="#crm"><span>◈</span> Обзор</a><a href="#crm"><span>▦</span> Расписание <b>{displayedAppointments.length}</b></a><a href="#crm"><span>♙</span> Пациенты <b>{patients.length || 6}</b></a><a href="#crm"><span>♧</span> Врачи <b>{doctors.length || 4}</b></a><a href="#crm"><span>◒</span> Планы лечения</a><a href="#crm"><span>₸</span> Финансы</a></div><div className="workspace-label">УПРАВЛЕНИЕ САЙТОМ</div><div className="side-nav muted"><a href="#crm"><span>▧</span> Услуги и цены</a><a href="#crm"><span>◫</span> Акции</a><a href="#crm"><span>◌</span> Медиатека</a></div><div className="user-card"><div className="user-avatar">АМ</div><div><b>Аманат</b><span>Администратор</span></div><span>•••</span></div></aside><section className="crm-content"><header className="crm-header"><button className="crumb">⌂ / Обзор</button><div className="crm-header-actions"><span className="status-dot" /> Клиника открыта <button className="icon-button" aria-label="Поиск">⌕</button><button className="icon-button notification" aria-label="Уведомления">♢<i /></button></div></header><div className="crm-body"><div className="crm-title"><div><div className="eyebrow"><span /> ПОНЕДЕЛЬНИК, 18 НОЯБРЯ 2024</div><h1>Добрый день, Аманат <span>✦</span></h1><p>Вот что происходит в Dental Atelier сегодня.</p></div><button className="button">+ Новая запись</button></div><AsyncState loading={loading} error={error} onRetry={() => void reload()}><div className="metric-grid"><Metric value="18" label="Записи сегодня" change="+12%" icon="◷" /><Metric value={String(patients.length || 6).padStart(2, '0')} label="Новые пациенты" change="+8%" icon="♙" /><Metric value="₸ 842 500" label="Выручка за день" change="+18%" icon="₸" /><Metric value="92%" label="Загрузка врачей" change="+4%" icon="◌" /></div><div className="dashboard-grid"><section className="panel appointments"><div className="panel-head"><div><h2>Ближайшие записи</h2><p>Сегодня · данные API/demo</p></div><a href="#crm">Все записи ↗</a></div><div className="appointment-list">{displayedAppointments.map((item) => <div className="appointment" key={item.time + item.name}><time>{item.time}</time><div className={`appointment-avatar ${item.tone}`}>{item.name.slice(0, 1)}</div><div className="appointment-info"><b>{item.name}</b><span>{item.service}</span></div><div className="appointment-doctor"><span>Врач</span><b>{item.doctor}</b></div><span className="more">•••</span></div>)}</div></section><section className="panel occupancy"><div className="panel-head"><div><h2>Загрузка врачей</h2><p>{doctors.length || 4} специалистов в системе</p></div><button className="dots">•••</button></div><div className="donut"><div><strong>78%</strong><span>средняя</span></div></div><div className="legend"><span><i className="navy" /> Приём пациентов <b>64%</b></span><span><i className="sand" /> Свободные окна <b>22%</b></span><span><i className="pale" /> Перерывы <b>14%</b></span></div></section></div></AsyncState></div></section></main>
 }
 
 function Metric({ value, label, change, icon }: { value: string; label: string; change: string; icon: string }) { return <div className="metric"><div className="metric-icon">{icon}</div><span>{label}</span><strong>{value}</strong><small>{change} <em>к прошлой неделе</em></small></div> }
 
-function BookingModal({ close }: { close: () => void }) { return <div className="modal-backdrop" onClick={close}><div className="booking-modal" onClick={(e) => e.stopPropagation()}><button className="close" onClick={close}>×</button><div className="eyebrow"><span /> ОНЛАЙН-ЗАПИСЬ</div><h2>Начнём с<br /><em>вашего запроса.</em></h2><p>Оставьте контакты — администратор свяжется с вами в течение 15 минут.</p><label>Ваше имя<input placeholder="Как к вам обращаться?" /></label><label>Номер телефона<input placeholder="+7 (___) ___-__-__" /></label><button className="button" onClick={close}>Отправить заявку <span>↗</span></button><small>Нажимая кнопку, вы соглашаетесь на обработку персональных данных.</small></div></div> }
+function BookingModal({ close }: { close: () => void }) { return <div className="modal-backdrop" role="presentation" onClick={close}><div className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={(e) => e.stopPropagation()}><button className="close" aria-label="Закрыть форму" onClick={close}>×</button><div className="eyebrow"><span /> ОНЛАЙН-ЗАПИСЬ</div><h2 id="booking-title">Начнём с<br /><em>вашего запроса.</em></h2><p>Оставьте контакты — администратор свяжется с вами в течение 15 минут.</p><label>Ваше имя<input aria-label="Ваше имя" placeholder="Как к вам обращаться?" /></label><label>Номер телефона<input aria-label="Номер телефона" inputMode="tel" placeholder="+7 (___) ___-__-__" /></label><button className="button" onClick={close}>Отправить заявку <span>↗</span></button><small>Нажимая кнопку, вы соглашаетесь на обработку персональных данных.</small></div></div> }
 
 export default App
