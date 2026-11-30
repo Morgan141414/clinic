@@ -6,6 +6,7 @@
 - [Дизайн-система](../DESIGN_SYSTEM.md)
 - [RBAC](security/rbac.md)
 - [Demo-данные](operations/demo-data.md)
+- [Iteration 2: CRM на mock API](iterations/iteration-2.md)
 - [Приватность и future work](security/privacy.md)
 - [ADR: границы MVP](adr/0001-mvp-scope.md)
 

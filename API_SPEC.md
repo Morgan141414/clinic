@@ -51,6 +51,62 @@
 | GET/POST/PATCH | `/media` | `content:read/write` |
 | GET | `/audit-logs` | `audit:read` |
 
+## Iteration 2: mock API для CRM
+
+Iteration 2 подключает CRM к demo/mock API для сценариев пациентов и расписания. Контракт ниже описывает интеграционный слой и не означает наличие production-хранилища или реальных внешних интеграций.
+
+### Общие правила mock API
+
+- CRM использует единый API base URL, задаваемый конфигурацией окружения; URL не должен быть зашит в компонентах.
+- Ответы и ошибки проходят через типизированный клиент. Минимальные состояния UI: `loading`, `success`, `empty`, `error`.
+- Mock-данные синтетические, могут сбрасываться при перезапуске и маркируются `DEMO`.
+- Для списков используются `page` и `page_size`; сервер ограничивает максимальный размер страницы.
+- Demo API не принимает реальные ИИН, медицинские документы, платежи или снимки.
+
+### Пациенты
+
+| Метод | Endpoint | Назначение | Permission |
+|---|---|---|---|
+| GET | `/patients?page={page}&page_size={page_size}&search={query}` | Список и поиск demo-пациентов | `patients:read` |
+| POST | `/patients` | Создание demo-пациента с consent | `patients:create` |
+| GET | `/patients/{id}` | Карточка demo-пациента | `patients:read` |
+
+Минимальные поля создания: `first_name`, `last_name`, `phone`, `consent_id`. ИИН в Iteration 2 не обязателен и не должен быть выдуман. Ответ содержит только синтетические demo-данные.
+
+### Расписание
+
+| Метод | Endpoint | Назначение | Permission |
+|---|---|---|---|
+| GET | `/appointments?from={iso_datetime}&to={iso_datetime}&doctor_id={id}&status={status}` | Записи за период | `appointments:read` |
+| GET | `/schedules/availability?from={iso_datetime}&to={iso_datetime}&doctor_id={id}&service_id={id}` | Свободные demo-слоты | `schedule:read` |
+| POST | `/appointments` | Создание записи на свободный слот | `appointments:write` |
+| PATCH | `/appointments/{id}` | Перенос или изменение статуса | `appointments:write` |
+
+Время передаётся как ISO 8601 с timezone. Клиент отображает время в `Asia/Almaty`. При пересечении врача, кабинета, кресла, длительности или ограниченного оборудования API возвращает `409 APPOINTMENT_CONFLICT` и не создаёт запись.
+
+Пример тела создания записи:
+
+```json
+{
+  "patient_id": "demo-patient-001",
+  "doctor_id": "demo-doctor-001",
+  "service_id": "demo-service-cleaning",
+  "start_at": "2026-12-01T10:00:00+05:00",
+  "duration_minutes": 60,
+  "clinic_id": "demo-clinic-001"
+}
+```
+
+### Ошибки и ограничения Iteration 2
+
+- `400 VALIDATION_ERROR` — неверные поля запроса.
+- `404 RESOURCE_NOT_FOUND` — demo-ресурс отсутствует или недоступен в текущем scope.
+- `409 APPOINTMENT_CONFLICT` — слот уже занят или нарушены ограничения расписания.
+- `422 CONSENT_REQUIRED` — отсутствует требуемое согласие для публичного/пациентского действия.
+- `503 MOCK_API_UNAVAILABLE` — mock API недоступен; CRM должна сохранить введённые несекретные поля формы локально только на время текущего шага и предложить повторить запрос.
+
+Mock API не обеспечивает production-гарантии хранения, восстановления, аудита, конкурентного доступа и юридически значимой обработки медицинских данных. Реальные интеграции, PostgreSQL, JWT/RBAC и внешние уведомления остаются за пределами Iteration 2.
+
 ## Запись и конфликты
 
 Backend атомарно проверяет врача, кабинет, кресло, длительность и оборудование в транзакции. При конфликте возвращается `409 APPOINTMENT_CONFLICT`; клиент не должен повторять создание вслепую. Статусы: `new`, `pending_confirmation`, `confirmed`, `checked_in`, `completed`, `cancelled`, `no_show`.

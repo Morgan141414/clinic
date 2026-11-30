@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { fetchAppointments, fetchDoctors, fetchPatients } from './api'
+import type { Appointment, Doctor, Patient } from './types'
 
 type Mode = 'public' | 'crm'
 
@@ -58,7 +60,29 @@ function PublicSite({ onBook, menuOpen, setMenuOpen }: { onBook: () => void; men
 }
 
 function CrmShell() {
-  return <main className="crm"><aside className="sidebar"><Brand /><div className="workspace-label">WORKSPACE</div><div className="side-nav"><a className="selected" href="#crm"><span>◈</span> Обзор</a><a href="#crm"><span>▦</span> Расписание <b>4</b></a><a href="#crm"><span>♙</span> Пациенты</a><a href="#crm"><span>♧</span> Врачи</a><a href="#crm"><span>◒</span> Планы лечения</a><a href="#crm"><span>₸</span> Финансы</a></div><div className="workspace-label">УПРАВЛЕНИЕ САЙТОМ</div><div className="side-nav muted"><a href="#crm"><span>▧</span> Услуги и цены</a><a href="#crm"><span>◫</span> Акции</a><a href="#crm"><span>◌</span> Медиатека</a></div><div className="user-card"><div className="user-avatar">АМ</div><div><b>Аманат</b><span>Администратор</span></div><span>•••</span></div></aside><section className="crm-content"><header className="crm-header"><button className="crumb">⌂ / Обзор</button><div className="crm-header-actions"><span className="status-dot" /> Клиника открыта <button className="icon-button">⌕</button><button className="icon-button notification">♢<i /></button></div></header><div className="crm-body"><div className="crm-title"><div><div className="eyebrow"><span /> ПОНЕДЕЛЬНИК, 18 НОЯБРЯ 2024</div><h1>Добрый день, Аманат <span>✦</span></h1><p>Вот что происходит в Dental Atelier сегодня.</p></div><button className="button">+ Новая запись</button></div><div className="metric-grid"><Metric value="18" label="Записи сегодня" change="+12%" icon="◷" /><Metric value="06" label="Новые пациенты" change="+8%" icon="♙" /><Metric value="₸ 842 500" label="Выручка за день" change="+18%" icon="₸" /><Metric value="92%" label="Загрузка врачей" change="+4%" icon="◌" /></div><div className="dashboard-grid"><section className="panel appointments"><div className="panel-head"><div><h2>Ближайшие записи</h2><p>Сегодня, 18 ноября</p></div><a href="#crm">Все записи ↗</a></div><div className="appointment-list">{appointments.map((item) => <div className="appointment" key={item.time}><time>{item.time}</time><div className={`appointment-avatar ${item.tone}`}>{item.name.slice(0, 1)}</div><div className="appointment-info"><b>{item.name}</b><span>{item.service}</span></div><div className="appointment-doctor"><span>Врач</span><b>{item.doctor}</b></div><span className="more">•••</span></div>)}</div></section><section className="panel occupancy"><div className="panel-head"><div><h2>Загрузка врачей</h2><p>На этой неделе</p></div><button className="dots">•••</button></div><div className="donut"><div><strong>78%</strong><span>средняя</span></div></div><div className="legend"><span><i className="navy" /> Приём пациентов <b>64%</b></span><span><i className="sand" /> Свободные окна <b>22%</b></span><span><i className="pale" /> Перерывы <b>14%</b></span></div></section></div></div></section></main>
+  const [patients, setPatients] = useState<Patient[]>([])
+  const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [apiAppointments, setApiAppointments] = useState<Appointment[]>([])
+
+  useEffect(() => {
+    void Promise.all([fetchPatients(), fetchDoctors(), fetchAppointments()]).then(([nextPatients, nextDoctors, nextAppointments]) => {
+      setPatients(nextPatients)
+      setDoctors(nextDoctors)
+      setApiAppointments(nextAppointments)
+    })
+  }, [])
+
+  const displayedAppointments = apiAppointments.length > 0
+    ? apiAppointments.map((item, index) => ({
+      time: new Date(item.starts_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+      name: patients.find((patient) => patient.id === item.patient_id)?.display_name ?? 'Пациент demo',
+      service: item.status === 'completed' ? 'Завершённый приём' : 'Запланированный приём',
+      doctor: doctors.find((doctor) => doctor.id === item.doctor_id)?.display_name ?? 'Врач demo',
+      tone: ['blue', 'sand', 'green', 'lavender'][index % 4],
+    }))
+    : appointments
+
+  return <main className="crm"><aside className="sidebar"><Brand /><div className="workspace-label">WORKSPACE</div><div className="side-nav"><a className="selected" href="#crm"><span>◈</span> Обзор</a><a href="#crm"><span>▦</span> Расписание <b>{displayedAppointments.length}</b></a><a href="#crm"><span>♙</span> Пациенты <b>{patients.length || 6}</b></a><a href="#crm"><span>♧</span> Врачи <b>{doctors.length || 4}</b></a><a href="#crm"><span>◒</span> Планы лечения</a><a href="#crm"><span>₸</span> Финансы</a></div><div className="workspace-label">УПРАВЛЕНИЕ САЙТОМ</div><div className="side-nav muted"><a href="#crm"><span>▧</span> Услуги и цены</a><a href="#crm"><span>◫</span> Акции</a><a href="#crm"><span>◌</span> Медиатека</a></div><div className="user-card"><div className="user-avatar">АМ</div><div><b>Аманат</b><span>Администратор</span></div><span>•••</span></div></aside><section className="crm-content"><header className="crm-header"><button className="crumb">⌂ / Обзор</button><div className="crm-header-actions"><span className="status-dot" /> Клиника открыта <button className="icon-button">⌕</button><button className="icon-button notification">♢<i /></button></div></header><div className="crm-body"><div className="crm-title"><div><div className="eyebrow"><span /> ПОНЕДЕЛЬНИК, 18 НОЯБРЯ 2024</div><h1>Добрый день, Аманат <span>✦</span></h1><p>Вот что происходит в Dental Atelier сегодня.</p></div><button className="button">+ Новая запись</button></div><div className="metric-grid"><Metric value="18" label="Записи сегодня" change="+12%" icon="◷" /><Metric value={String(patients.length || 6).padStart(2, '0')} label="Новые пациенты" change="+8%" icon="♙" /><Metric value="₸ 842 500" label="Выручка за день" change="+18%" icon="₸" /><Metric value="92%" label="Загрузка врачей" change="+4%" icon="◌" /></div><div className="dashboard-grid"><section className="panel appointments"><div className="panel-head"><div><h2>Ближайшие записи</h2><p>Сегодня, 18 ноября · данные API/demo</p></div><a href="#crm">Все записи ↗</a></div><div className="appointment-list">{displayedAppointments.map((item) => <div className="appointment" key={item.time + item.name}><time>{item.time}</time><div className={`appointment-avatar ${item.tone}`}>{item.name.slice(0, 1)}</div><div className="appointment-info"><b>{item.name}</b><span>{item.service}</span></div><div className="appointment-doctor"><span>Врач</span><b>{item.doctor}</b></div><span className="more">•••</span></div>)}</div></section><section className="panel occupancy"><div className="panel-head"><div><h2>Загрузка врачей</h2><p>{doctors.length || 4} специалистов в системе</p></div><button className="dots">•••</button></div><div className="donut"><div><strong>78%</strong><span>средняя</span></div></div><div className="legend"><span><i className="navy" /> Приём пациентов <b>64%</b></span><span><i className="sand" /> Свободные окна <b>22%</b></span><span><i className="pale" /> Перерывы <b>14%</b></span></div></section></div></div></section></main>
 }
 
 function Metric({ value, label, change, icon }: { value: string; label: string; change: string; icon: string }) { return <div className="metric"><div className="metric-icon">{icon}</div><span>{label}</span><strong>{value}</strong><small>{change} <em>к прошлой неделе</em></small></div> }
