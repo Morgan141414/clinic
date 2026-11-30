@@ -1,11 +1,40 @@
 from uuid import uuid4
+from unittest.mock import AsyncMock
 
+import pytest
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
-from backend.app.auth import IdentityUser, InMemoryIdentityStore
-from backend.app.auth_api import get_identity_store
+from backend.app.auth import IdentityUser, InMemoryIdentityStore, SQLAlchemyIdentityStore
+from backend.app.auth_api import build_identity_store, get_identity_store
+from backend.app.core.config import Settings
 from backend.app.main import app
 from backend.app.security import create_access_token, decode_token, hash_password, verify_password
+
+
+def test_identity_dependency_uses_memory_only_in_explicit_demo_mode() -> None:
+    session = AsyncMock()
+    assert isinstance(
+        build_identity_store(session, demo_mode=True, auth_backend="memory"),
+        InMemoryIdentityStore,
+    )
+    assert isinstance(
+        build_identity_store(session, demo_mode=False, auth_backend="database"),
+        SQLAlchemyIdentityStore,
+    )
+    with pytest.raises(HTTPException) as error:
+        build_identity_store(session, demo_mode=False, auth_backend="memory")
+    assert error.value.status_code == 503
+
+
+def test_memory_auth_backend_is_rejected_when_demo_mode_is_disabled() -> None:
+    with pytest.raises(ValueError, match="memory requires"):
+        Settings(
+            demo_mode=False,
+            environment="staging",
+            auth_backend="memory",
+            secret_key="s" * 32,
+        )
 
 
 def test_argon2id_password_hash_is_verifiable_and_not_plaintext() -> None:

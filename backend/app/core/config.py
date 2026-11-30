@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "staging", "production"] = "development"
     database_pool_size: int = Field(default=5, ge=1, le=50)
     database_max_overflow: int = Field(default=10, ge=0, le=100)
+    seed_admin_email: str | None = None
+    seed_admin_password: SecretStr | None = None
+    seed_clinic_name: str = "Dental Atelier"
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -43,6 +46,10 @@ class Settings(BaseSettings):
             raise ValueError("Production must not use a localhost database")
         if self.environment == "production" and self.auth_backend != "database":
             raise ValueError("Production must use database-backed identity")
+        if self.auth_backend == "memory" and not self.demo_mode:
+            raise ValueError("CLINIC_AUTH_BACKEND=memory requires CLINIC_DEMO_MODE=true")
+        if self.environment == "production" and self.demo_mode:
+            raise ValueError("Production must not run in demo mode")
         if self.jwt_algorithm != "HS256":
             raise ValueError("Only the configured HS256 scaffold is supported")
         return self

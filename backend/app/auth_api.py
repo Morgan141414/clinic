@@ -4,9 +4,11 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from .auth import IdentityStore, current_user_from_access, authenticate
+from .auth import InMemoryIdentityStore, IdentityStore, SQLAlchemyIdentityStore, authenticate, current_user_from_access
 from .core.config import get_settings
+from .db.session import get_db_session
 from .security import AuthenticatedUser
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -44,8 +46,27 @@ class MeResponse(BaseModel):
     clinic_id: UUID | None = None
 
 
-def get_identity_store() -> IdentityStore:
-    raise HTTPException(status_code=503, detail="Identity store is not configured")
+_demo_identity_store = InMemoryIdentityStore()
+
+
+def build_identity_store(session: AsyncSession, *, demo_mode: bool, auth_backend: str) -> IdentityStore:
+    """Select the identity provider; memory is explicitly demo-only."""
+    if demo_mode:
+        return _demo_identity_store
+    if auth_backend != "database":
+        raise HTTPException(status_code=503, detail="Database identity store is required")
+    return SQLAlchemyIdentityStore(session)
+
+
+def get_identity_store(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> IdentityStore:
+    settings = get_settings()
+    return build_identity_store(
+        session,
+        demo_mode=settings.demo_mode,
+        auth_backend=settings.auth_backend,
+    )
 
 
 def bearer_token(authorization: Annotated[str | None, Header()] = None) -> str:
@@ -63,7 +84,7 @@ async def current_user(
 
 def require_auth_permissions(*required: str):
     async def dependency(user: Annotated[AuthenticatedUser, Depends(current_user)]) -> AuthenticatedUser:
-        if not set(required).issubset(user.permissions):
+        if "*" not in user.permissions and not set(required).issubset(user.permissions):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
         return user
 

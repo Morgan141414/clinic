@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
 from .core.config import get_settings
+from .models.domain import RefreshSession, Role, User
 from .security import (
     AuthenticatedUser,
     create_access_token,
@@ -36,7 +40,7 @@ class RefreshRecord:
 
 
 class IdentityStore:
-    """Small provider boundary; replace its methods with SQLAlchemy repositories for production wiring."""
+    """Provider boundary shared by demo and database-backed identity stores."""
 
     async def get_user_by_email(self, email: str) -> IdentityUser | None:
         raise NotImplementedError
@@ -83,6 +87,93 @@ class InMemoryIdentityStore(IdentityStore):
         record = self.refresh.get(hash_refresh_token(token))
         if record and record.revoked_at is None:
             record.revoked_at = datetime.now(timezone.utc)
+
+
+class SQLAlchemyIdentityStore(IdentityStore):
+    """Identity store backed by the clinic PostgreSQL database."""
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    @staticmethod
+    def _to_identity_user(user: User) -> IdentityUser:
+        permissions = {
+            permission.name
+            for role in user.roles
+            for permission in role.permissions
+        }
+        return IdentityUser(
+            id=user.id,
+            email=user.email,
+            password_hash=user.password_hash,
+            permissions=permissions,
+            clinic_id=user.clinic_id,
+            is_active=user.is_active,
+        )
+
+    @staticmethod
+    def _user_query():
+        return select(User).options(
+            selectinload(User.roles).selectinload(Role.permissions),
+        )
+
+    async def get_user_by_email(self, email: str) -> IdentityUser | None:
+        result = await self.session.execute(
+            self._user_query().where(User.email == email.casefold())
+        )
+        user = result.scalar_one_or_none()
+        return self._to_identity_user(user) if user else None
+
+    async def get_user(self, user_id: UUID) -> IdentityUser | None:
+        result = await self.session.execute(self._user_query().where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        return self._to_identity_user(user) if user else None
+
+    async def save_refresh(self, token: str, user_id: UUID, expires_at: datetime) -> None:
+        self.session.add(
+            RefreshSession(
+                id=uuid4(),
+                user_id=user_id,
+                token_hash=hash_refresh_token(token),
+                expires_at=expires_at,
+            )
+        )
+        await self.session.commit()
+
+    async def rotate_refresh(self, token: str, new_token: str, new_expires_at: datetime) -> IdentityUser | None:
+        now = datetime.now(timezone.utc)
+        result = await self.session.execute(
+            select(RefreshSession)
+            .where(RefreshSession.token_hash == hash_refresh_token(token))
+            .with_for_update()
+        )
+        current = result.scalar_one_or_none()
+        if current is None or current.revoked_at is not None or current.expires_at <= now:
+            await self.session.rollback()
+            return None
+
+        replacement = RefreshSession(
+            id=uuid4(),
+            user_id=current.user_id,
+            token_hash=hash_refresh_token(new_token),
+            expires_at=new_expires_at,
+        )
+        current.revoked_at = now
+        current.replaced_by_id = replacement.id
+        self.session.add(replacement)
+        await self.session.commit()
+        return await self.get_user(current.user_id)
+
+    async def revoke_refresh(self, token: str) -> None:
+        result = await self.session.execute(
+            select(RefreshSession)
+            .where(RefreshSession.token_hash == hash_refresh_token(token))
+            .with_for_update()
+        )
+        session = result.scalar_one_or_none()
+        if session is not None and session.revoked_at is None:
+            session.revoked_at = datetime.now(timezone.utc)
+            await self.session.commit()
 
 
 def issue_tokens(user: IdentityUser) -> tuple[str, str, datetime]:

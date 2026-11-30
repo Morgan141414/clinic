@@ -80,7 +80,7 @@ class AuthenticatedUser:
 
 def require_permissions(*required: str) -> Callable:
     async def dependency(current_user: Annotated[AuthenticatedUser, Depends(get_current_user)]) -> AuthenticatedUser:
-        if not set(required).issubset(current_user.permissions):
+        if "*" not in current_user.permissions and not set(required).issubset(current_user.permissions):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
         return current_user
 
