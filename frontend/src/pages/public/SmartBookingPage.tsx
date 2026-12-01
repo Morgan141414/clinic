@@ -22,6 +22,7 @@ export function SmartBookingPage() {
   const [step, setStep] = useState(0)
   const [scenario, setScenario] = useState<string>("")
   const [teeth, setTeeth] = useState<string[]>([])
+  const [chartMode, setChartMode] = useState<"3d" | "2d">("3d")
   const [area, setArea] = useState("")
   const [symptomList, setSymptomList] = useState<string[]>([])
   const [answers, setAnswers] = useState<Record<string, unknown>>({})
@@ -83,7 +84,7 @@ export function SmartBookingPage() {
 
         {step === 0 && <section className="grid gap-3 sm:grid-cols-2">{reasons.map((reason) => <button key={reason.id} type="button" onClick={() => { setScenario(reason.id); setStep(1) }} className={`rounded-xl border bg-white p-5 text-left transition hover:-translate-y-0.5 hover:shadow-card ${scenario === reason.id ? "border-navy ring-1 ring-navy" : "border-border"}`}><span className="text-lg text-navy">{reason.title}</span><span className="mt-2 block text-xs leading-relaxed text-muted">{reason.text}</span></button>)}</section>}
 
-        {step === 1 && needsTeeth && <section><h2 className="mb-2 text-2xl text-navy">Где вас беспокоит?</h2><p className="mb-5 text-sm text-muted">Отметьте один или несколько зубов. Выбор помогает врачу подготовиться, но не определяет диагноз.</p><PatientToothSelector selected={teeth} onChange={setTeeth} onAreaChange={setArea} /></section>}
+        {step === 1 && needsTeeth && <section><div className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><h2 className="mb-2 text-2xl text-navy">Где вас беспокоит?</h2><p className="text-sm text-muted">Выберите зубы или область. Выбор помогает врачу подготовиться, но не определяет диагноз.</p></div><div className="flex rounded-full border border-border bg-white p-1" aria-label="Режим карты"><button type="button" onClick={() => setChartMode("3d")} className={`rounded-full px-4 py-2 text-xs ${chartMode === "3d" ? "bg-navy text-white" : "text-muted"}`}>3D модель</button><button type="button" onClick={() => setChartMode("2d")} className={`rounded-full px-4 py-2 text-xs ${chartMode === "2d" ? "bg-navy text-white" : "text-muted"}`}>2D схема</button></div></div><PatientToothSelector mode={chartMode} selected={teeth} onChange={setTeeth} onAreaChange={setArea} /></section>}
 
         {step === 1 && !needsTeeth && !needsSymptoms && <section className="rounded-xl border border-border bg-white p-6"><h2 className="mb-5 text-2xl text-navy">Расскажите немного о запросе</h2><textarea value={String(answers.note ?? "")} onChange={(event) => setAnswers({ ...answers, note: event.target.value })} placeholder="Что вы хотели бы узнать на консультации?" className="min-h-32 w-full rounded-md border border-border p-3 text-sm outline-none focus:border-navy" /><p className="mt-2 text-xs text-muted">Можно оставить поле пустым — администратор уточнит детали.</p></section>}
 

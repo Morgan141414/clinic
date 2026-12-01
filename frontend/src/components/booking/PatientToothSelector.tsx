@@ -3,26 +3,32 @@ import {
   OdontogramChartSurface,
   OdontogramProvider,
   clearSelection,
+  destroyOdontogram,
   getSelectedTeeth,
   onStateChange,
   setToothAnatomy,
 } from "react-advanced-odontogram"
 import "react-advanced-odontogram/style.css"
+import { PatientDental3D } from "./PatientDental3D"
 
 type Props = {
   selected: string[]
   onChange: (teeth: string[]) => void
   onAreaChange?: (area: string) => void
+  mode?: "3d" | "2d"
 }
 
 /** Patient-facing wrapper around the MIT library's measured SVG anatomy. */
-export function PatientToothSelector({ selected, onChange, onAreaChange }: Props) {
+export function PatientToothSelector({ selected, onChange, onAreaChange, mode = "2d" }: Props) {
   useEffect(() => {
     void setToothAnatomy("measured")
     const syncSelection = () => onChange(getSelectedTeeth().map(String))
     const unsubscribe = onStateChange(syncSelection)
     syncSelection()
-    return unsubscribe
+    return () => {
+      unsubscribe()
+      destroyOdontogram()
+    }
   }, [onChange])
 
   return (
@@ -35,7 +41,7 @@ export function PatientToothSelector({ selected, onChange, onAreaChange }: Props
         <span className="rounded-full bg-soft-blue px-3 py-1 text-xs text-navy">Выбрано: {selected.length}</span>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-border/70 bg-[#fbfcfc] p-2">
+      {mode === "3d" ? <PatientDental3D selected={selected} onChange={onChange} /> : <div className="overflow-x-auto rounded-lg border border-border/70 bg-[#fbfcfc] p-2">
         <div className="min-w-[620px]">
           <OdontogramProvider
             language="ru"
@@ -51,7 +57,7 @@ export function PatientToothSelector({ selected, onChange, onAreaChange }: Props
             <OdontogramChartSurface />
           </OdontogramProvider>
         </div>
-      </div>
+      </div>}
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => { clearSelection(); onChange([]) }} className="rounded-md border border-border px-3 py-2 text-xs text-muted hover:text-navy">Сбросить</button>
