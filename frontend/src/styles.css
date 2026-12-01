@@ -44,6 +44,48 @@
   background: #ffffff;
 }
 
+/* Smart Booking uses the chart as a patient selector, not as a clinical
+   editor. Keep the anatomical chart surface and remove editor chrome. */
+.patient-odontogram .odontogram-root {
+  background: transparent;
+  color: #18364b;
+}
+
+.patient-odontogram .odontogram-root .topbar,
+.patient-odontogram .odontogram-root .perio-launch-bar,
+.patient-odontogram .odontogram-root .chart-header,
+.patient-odontogram .odontogram-root .panel,
+.patient-odontogram .odontogram-root .chart-actions,
+.patient-odontogram .odontogram-root .chart-mode-toggle,
+.patient-odontogram .odontogram-root .proposed-legend {
+  display: none;
+}
+
+.patient-odontogram .odontogram-root .layout {
+  display: block;
+  padding: 0;
+}
+
+.patient-odontogram .odontogram-root .chart {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.patient-odontogram .odontogram-root .tooth-grid {
+  padding: 18px 4px 8px;
+}
+
+.patient-odontogram .odontogram-root .tooth-tile {
+  min-height: 142px;
+  background: #ffffff;
+}
+
+.patient-odontogram .odontogram-root .tooth-svg svg {
+  transform: scale(1.08);
+}
+
 @media (max-width: 800px) {
   .clinical-odontogram-frame .odontogram-root .tooth-grid[data-anatomy="measured"] {
     min-width: 760px;
