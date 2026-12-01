@@ -4,6 +4,52 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Dental Clinical Workspace: the third-party chart owns tooth artwork, while
+   the host owns the page layout. Keep one wide chart surface and avoid the
+   library's optional clinical side panel inside our context panel. */
+.clinical-odontogram .clinical-odontogram-frame .odontogram-root {
+  background: transparent;
+  color: #18364b;
+}
+
+.clinical-odontogram-frame .odontogram-root .topbar {
+  position: static;
+  padding: 10px 4px;
+  background: transparent;
+  border-bottom: 1px solid #dfe6e8;
+}
+
+.clinical-odontogram-frame .odontogram-root .layout {
+  display: block;
+  padding: 12px 0 0;
+}
+
+.clinical-odontogram-frame .odontogram-root .chart {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.clinical-odontogram-frame .odontogram-root .panel {
+  display: none;
+}
+
+.clinical-odontogram-frame .odontogram-root .tooth-grid {
+  padding: 18px 4px;
+}
+
+.clinical-odontogram-frame .odontogram-root .tooth-tile {
+  min-height: 132px;
+  background: #ffffff;
+}
+
+@media (max-width: 800px) {
+  .clinical-odontogram-frame .odontogram-root .tooth-grid[data-anatomy="measured"] {
+    min-width: 760px;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

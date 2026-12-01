@@ -166,6 +166,22 @@ export function fetchPatients(signal?: AbortSignal) {
   return apiRequest<unknown[]>("/patients", { signal })
 }
 
+export function fetchPatient(patientId: string, signal?: AbortSignal) {
+  return apiRequest<unknown>(`/patients/${patientId}`, { signal })
+}
+
+export function fetchMedicalRecords(patientId: string, signal?: AbortSignal) {
+  return apiRequest<unknown[]>(`/patients/${patientId}/medical-records`, { signal })
+}
+
+export function createMedicalRecord(patientId: string, payload: unknown) {
+  return apiRequest<unknown>(`/patients/${patientId}/medical-records`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
+
 export function fetchDoctors(signal?: AbortSignal) {
   return apiRequest<unknown[]>("/doctors", { signal })
 }

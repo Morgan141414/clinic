@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Calendar, Users, Stethoscope,
   ClipboardList, DollarSign, BarChart3, Image,
   Megaphone, Settings, Shield, History,
-  LogOut, ChevronRight, Bell
+  LogOut, ChevronRight, Bell, Activity
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/useAuth"
@@ -20,6 +20,7 @@ const navItems: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: <LayoutDashboard className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Расписание", href: "/admin/schedule", icon: <Calendar className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Пациенты", href: "/admin/patients", icon: <Users className="w-4 h-4" />, group: "WORKSPACE" },
+  { label: "Клиническая карта", href: "/admin/clinical-workspace", icon: <Activity className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Врачи", href: "/admin/doctors", icon: <Stethoscope className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Планы лечения", href: "/admin/treatment-plans", icon: <ClipboardList className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Финансы", href: "/admin/finances", icon: <DollarSign className="w-4 h-4" />, group: "WORKSPACE" },

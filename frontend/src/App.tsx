@@ -7,6 +7,7 @@ import { LoginPage } from "@/pages/admin/LoginPage"
 import { DashboardPage } from "@/pages/admin/DashboardPage"
 import { SmartBookingPage } from "@/pages/public/SmartBookingPage"
 import { RequestsPage } from "@/pages/admin/RequestsPage"
+import { ClinicalWorkspacePage } from "@/pages/admin/ClinicalWorkspacePage"
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,6 +47,8 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: "requests", element: <RequestsPage /> },
+      { path: "clinical-workspace/:patientId", element: <ClinicalWorkspacePage /> },
+      { path: "clinical-workspace", element: <ClinicalWorkspacePage /> },
       // Future admin routes:
       // { path: "patients", element: <PatientsPage /> },
       // { path: "patients/:id", element: <PatientDetailPage /> },
