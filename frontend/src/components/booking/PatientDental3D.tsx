@@ -16,29 +16,43 @@ function kindFor(index: number): ToothKind {
   return "incisor"
 }
 
+function ToothCrown({ kind, shade }: { kind: ToothKind; shade: string }) {
+  const dimensions = kind === "molar" ? [1.2, 0.72, 1.08] : kind === "premolar" ? [0.9, 0.66, 0.88] : kind === "canine" ? [0.62, 0.7, 0.9] : [0.58, 0.68, 0.82]
+  const cuspCount = kind === "molar" ? 4 : kind === "premolar" ? 2 : 0
+
+  return (
+    <group>
+      <RoundedBox args={[1, 1, 1]} radius={0.28} smoothness={5} scale={dimensions as [number, number, number]} castShadow receiveShadow>
+        <meshStandardMaterial color={shade} roughness={0.3} metalness={0.02} />
+      </RoundedBox>
+      {cuspCount > 0 && Array.from({ length: cuspCount }).map((_, cuspIndex) => {
+        const x = cuspIndex % 2 === 0 ? -0.26 : 0.26
+        const z = cuspIndex < 2 ? -0.22 : 0.22
+        return <mesh key={cuspIndex} position={[x, 0.39, z]} scale={kind === "molar" ? [0.32, 0.12, 0.28] : [0.23, 0.1, 0.2]} castShadow>
+          <sphereGeometry args={[1, 18, 12]} />
+          <meshStandardMaterial color={shade} roughness={0.3} metalness={0.02} />
+        </mesh>
+      })}
+      {kind === "canine" && <mesh position={[0, 0.43, 0]} rotation={[0, 0, Math.PI]} scale={[0.18, 0.28, 0.16]}>
+        <coneGeometry args={[1, 1, 16]} />
+        <meshStandardMaterial color={shade} roughness={0.3} metalness={0.02} />
+      </mesh>}
+    </group>
+  )
+}
+
 function Tooth3D({ tooth, index, upperJaw, active, onToggle }: { tooth: string; index: number; upperJaw: boolean; active: boolean; onToggle: () => void }) {
   const [hovered, setHovered] = useState(false)
   const kind = kindFor(index)
   const t = -Math.PI / 2 + (index / 15) * Math.PI
-  const radiusX = 6.4
-  const radiusZ = 2.4
-  const x = Math.sin(t) * radiusX
-  const z = Math.cos(t) * radiusZ
-  const crownScale = kind === "molar" ? [0.72, 0.88, 0.62] : kind === "premolar" ? [0.52, 0.82, 0.48] : kind === "canine" ? [0.38, 0.95, 0.38] : [0.34, 0.78, 0.3]
-  const rootCount = kind === "molar" ? 3 : kind === "premolar" ? 2 : 1
-  const shade = active ? "#18364B" : hovered ? "#c6dfe3" : "#f4f0e9"
-  const rootY = upperJaw ? 1.0 : -1.0
+  const x = Math.sin(t) * 6.2
+  const z = Math.cos(t) * 2.35
+  const shade = active ? "#18364B" : hovered ? "#d6ebed" : "#f7f4ee"
 
   return (
-    <group position={[x, upperJaw ? 0.8 : -0.8, z]} rotation={[0, -t * 0.22, upperJaw ? 0 : Math.PI]} onClick={(event) => { event.stopPropagation(); onToggle() }} onPointerOver={(event) => { event.stopPropagation(); setHovered(true) }} onPointerOut={() => setHovered(false)}>
-      <RoundedBox args={[1, 1, 1]} radius={0.22} smoothness={4} scale={crownScale as [number, number, number]} castShadow receiveShadow>
-        <meshStandardMaterial color={shade} roughness={0.34} metalness={0.02} />
-      </RoundedBox>
-      {Array.from({ length: rootCount }).map((_, rootIndex) => <mesh key={rootIndex} position={[(rootIndex - (rootCount - 1) / 2) * 0.23, rootY * 0.48, 0]} scale={[0.16, 0.62, 0.16]} castShadow>
-        <coneGeometry args={[0.72, 1.4, 12]} />
-        <meshStandardMaterial color={active ? "#244d64" : "#e7e0d6"} roughness={0.42} />
-      </mesh>)}
-      <Html position={[0, upperJaw ? -1.1 : 1.1, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${active ? "bg-navy text-white" : "bg-white/90 text-navy"}`}>{tooth}</span></Html>
+    <group position={[x, upperJaw ? 1.05 : -1.05, z]} rotation={[0, -t * 0.18, upperJaw ? 0 : Math.PI]} onClick={(event) => { event.stopPropagation(); onToggle() }} onPointerOver={(event) => { event.stopPropagation(); setHovered(true) }} onPointerOut={() => setHovered(false)}>
+      <ToothCrown kind={kind} shade={shade} />
+      <Html position={[0, upperJaw ? -0.95 : 0.95, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${active ? "bg-navy text-white" : "bg-white/95 text-navy"}`}>{tooth}</span></Html>
     </group>
   )
 }
@@ -46,16 +60,17 @@ function Tooth3D({ tooth, index, upperJaw, active, onToggle }: { tooth: string; 
 export function PatientDental3D({ selected, onChange }: Props) {
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const toggle = (tooth: string) => onChange(selectedSet.has(tooth) ? selected.filter((item) => item !== tooth) : [...selected, tooth])
-  return <div className="h-[430px] w-full overflow-hidden rounded-lg bg-[#f4f7f7]" role="img" aria-label="Трёхмерная модель зубных дуг без дёсен">
-    <Canvas shadows camera={{ position: [0, 7.4, 14], fov: 34 }}>
-      <color attach="background" args={["#f4f7f7"]} />
+  return <div className="relative h-[430px] w-full overflow-hidden rounded-lg bg-[#202426]" role="img" aria-label="Трёхмерная модель зубных дуг без дёсен">
+    <div className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center text-white"><p className="text-sm font-semibold tracking-wide">3D Dental Arch</p><p className="mt-1 text-xs text-white/60">Отдельные коронки · FDI-нумерация</p></div>
+    <Canvas shadows camera={{ position: [0, 13.5, 0], fov: 35 }}>
+      <color attach="background" args={["#202426"]} />
       <ambientLight intensity={1.8} />
       <directionalLight position={[4, 8, 8]} intensity={3.2} castShadow shadow-mapSize={[1024, 1024]} />
       <directionalLight position={[-5, 3, 2]} intensity={1.1} />
       {upper.map((tooth, index) => <Tooth3D key={tooth} tooth={tooth} index={index} upperJaw active={selectedSet.has(tooth)} onToggle={() => toggle(tooth)} />)}
       {lower.map((tooth, index) => <Tooth3D key={tooth} tooth={tooth} index={index} upperJaw={false} active={selectedSet.has(tooth)} onToggle={() => toggle(tooth)} />)}
-      <OrbitControls enablePan={false} minDistance={9} maxDistance={20} minPolarAngle={Math.PI * 0.24} maxPolarAngle={Math.PI * 0.62} />
+      <OrbitControls enablePan={false} minDistance={10} maxDistance={19} minPolarAngle={Math.PI * 0.43} maxPolarAngle={Math.PI * 0.57} target={[0, 0, 0]} />
     </Canvas>
-    <div className="pointer-events-none -mt-12 px-4 text-[11px] text-muted">Перетащите для вращения · колёсико для масштаба</div>
+    <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[11px] text-white/55">Нажмите на зуб · перетащите для осмотра · колёсико для масштаба</div>
   </div>
 }
