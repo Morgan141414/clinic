@@ -111,6 +111,59 @@ class PublicBookingAcknowledgement(DemoModel):
     status: Literal["received"] = "received"
 
 
+SmartBookingScenario = Literal[
+    "tooth_pain", "consultation", "implantation", "orthodontics",
+    "aesthetics", "pediatric", "emergency", "unknown_request",
+]
+
+
+class SmartBookingCreate(DemoModel):
+    scenario: SmartBookingScenario
+    service_code: str | None = Field(default=None, max_length=120)
+    contact: PublicBookingContact
+    preferred_at: datetime | None = None
+    answers: dict[str, object] = Field(default_factory=dict)
+    selected_teeth: list[str] = Field(default_factory=list, max_length=32)
+    consent_version: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    medical_consent: bool = False
+    marketing_consent: bool = False
+
+    @field_validator("selected_teeth")
+    @classmethod
+    def validate_teeth(cls, values: list[str]) -> list[str]:
+        allowed = {f"{quadrant}{position}" for quadrant in range(1, 5) for position in range(1, 9)}
+        normalized = list(dict.fromkeys(values))
+        if any(tooth not in allowed for tooth in normalized):
+            raise ValueError("selected_teeth must contain valid FDI permanent teeth")
+        return normalized
+
+    @field_validator("preferred_at")
+    @classmethod
+    def normalize_preferred_at(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return value
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("preferred_at must include a timezone")
+        return value.astimezone(timezone.utc)
+
+
+class SmartBookingResponse(DemoModel):
+    id: UUID
+    scenario: SmartBookingScenario
+    service_code: str | None
+    contact_name: str
+    contact_phone: str
+    contact_email: str | None
+    preferred_at: datetime | None
+    status: Literal["received", "in_review", "confirmed", "declined"]
+    priority: Literal["normal", "high", "urgent"]
+    answers: dict[str, object]
+    selected_teeth: list[str]
+    medical_consent: bool
+    marketing_consent: bool
+    created_at: datetime
+
+
 class TreatmentItem(DemoModel):
     procedure: str
     tooth: str | None = None

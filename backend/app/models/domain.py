@@ -24,6 +24,13 @@ class PublicBookingStatus(StrEnum):
     DECLINED = "declined"
 
 
+class SmartBookingStatus(StrEnum):
+    RECEIVED = "received"
+    IN_REVIEW = "in_review"
+    CONFIRMED = "confirmed"
+    DECLINED = "declined"
+
+
 class Clinic(Base):
     __tablename__ = "clinics"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -155,6 +162,37 @@ class PublicBookingRequest(Base):
     status: Mapped[PublicBookingStatus] = mapped_column(String(20), default=PublicBookingStatus.RECEIVED, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     consent: Mapped["PatientConsent"] = relationship(back_populates="booking_request", uselist=False, cascade="all, delete-orphan")
+
+
+class SmartBookingRequest(Base):
+    """Structured patient intake kept separate from the clinical record."""
+
+    __tablename__ = "smart_booking_requests"
+    __table_args__ = (
+        Index("ix_smart_booking_requests_clinic_created", "clinic_id", "created_at"),
+        Index("ix_smart_booking_requests_clinic_status", "clinic_id", "status"),
+        CheckConstraint(
+            "status IN ('received', 'in_review', 'confirmed', 'declined')",
+            name="ck_smart_booking_requests_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    scenario: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    service_code: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    contact_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    contact_phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    preferred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[SmartBookingStatus] = mapped_column(String(20), default=SmartBookingStatus.RECEIVED, nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), default="normal", nullable=False)
+    answers: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    selected_teeth: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    consent_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    medical_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    marketing_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
 class PatientConsent(Base):

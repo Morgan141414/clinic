@@ -158,9 +158,11 @@ class SQLAlchemyIdentityStore(IdentityStore):
             token_hash=hash_refresh_token(new_token),
             expires_at=new_expires_at,
         )
+        self.session.add(replacement)
+        # The self-referencing FK must point to an already inserted row.
+        await self.session.flush()
         current.revoked_at = now
         current.replaced_by_id = replacement.id
-        self.session.add(replacement)
         await self.session.commit()
         return await self.get_user(current.user_id)
 

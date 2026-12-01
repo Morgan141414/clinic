@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button"
+import { Link } from "react-router-dom"
 import { ArrowUpRight, Microscope, Shield, Clock, Star, ChevronRight, Phone } from "lucide-react"
 
 const services = [
@@ -52,9 +53,11 @@ export function HomePage() {
             <p className="text-sm text-muted leading-relaxed max-w-[350px] mb-7">
               Премиальная стоматология с вниманием к деталям, технологиям и вашему спокойствию.
             </p>
-            <Button size="lg" className="text-sm">
+            <Button asChild size="lg" className="text-sm">
+              <Link to="/booking">
               Записаться на консультацию
               <ArrowUpRight className="w-4 h-4 ml-4" />
+              </Link>
             </Button>
             <div className="flex items-center gap-3 mt-10 text-[10px] text-muted">
               <div className="flex -space-x-2">

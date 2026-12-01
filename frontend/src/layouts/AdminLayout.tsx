@@ -24,6 +24,7 @@ const navItems: NavItem[] = [
   { label: "Планы лечения", href: "/admin/treatment-plans", icon: <ClipboardList className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Финансы", href: "/admin/finances", icon: <DollarSign className="w-4 h-4" />, group: "WORKSPACE" },
   { label: "Аналитика", href: "/admin/analytics", icon: <BarChart3 className="w-4 h-4" />, group: "WORKSPACE" },
+  { label: "Обращения", href: "/admin/requests", icon: <Bell className="w-4 h-4" />, group: "WORKSPACE" },
   // WEBSITE MANAGEMENT
   { label: "Медиатека", href: "/admin/media", icon: <Image className="w-4 h-4" />, group: "САЙТ" },
   { label: "Акции", href: "/admin/promotions", icon: <Megaphone className="w-4 h-4" />, group: "САЙТ" },

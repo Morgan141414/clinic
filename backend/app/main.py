@@ -5,6 +5,7 @@ from .api import router
 from .auth_api import router as auth_router
 from .core.config import settings
 from .public_booking import router as public_booking_router
+from .smart_booking import router as smart_booking_router
 
 
 app = FastAPI(
@@ -24,6 +25,7 @@ app.add_middleware(
 app.include_router(router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(public_booking_router, prefix="/api/v1")
+app.include_router(smart_booking_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["system"])

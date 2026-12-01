@@ -173,3 +173,35 @@ export function fetchDoctors(signal?: AbortSignal) {
 export function fetchAppointments(signal?: AbortSignal) {
   return apiRequest<unknown[]>("/appointments", { signal })
 }
+
+export interface SmartBookingPayload {
+  scenario: string
+  service_code?: string
+  contact: { name: string; phone: string; email?: string }
+  preferred_at?: string
+  answers: Record<string, unknown>
+  selected_teeth: string[]
+  consent_version: string
+  medical_consent: boolean
+  marketing_consent: boolean
+}
+
+export interface SmartBookingResponse {
+  id: string
+  scenario: string
+  status: string
+  priority: string
+  created_at: string
+}
+
+export function createSmartBooking(payload: SmartBookingPayload) {
+  return rawRequest<SmartBookingResponse>("/booking/requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  })
+}
+
+export function fetchSmartBookings(signal?: AbortSignal) {
+  return apiRequest<unknown[]>("/booking/requests", { signal })
+}

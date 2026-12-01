@@ -38,9 +38,11 @@ export function PublicLayout() {
             <Phone className="w-3.5 h-3.5 inline mr-1.5" />
             +7 707 851 35 52
           </a>
-          <Button size="sm">
+          <Button asChild size="sm">
+            <Link to="/booking">
             Записаться
             <ArrowUpRight className="w-4 h-4" />
+            </Link>
           </Button>
         </div>
 
@@ -61,7 +63,7 @@ export function PublicLayout() {
             <a href="#services" onClick={() => setMenuOpen(false)} className="text-sm text-muted">Услуги</a>
             <a href="#doctors" onClick={() => setMenuOpen(false)} className="text-sm text-muted">Врачи</a>
             <a href="#contact" onClick={() => setMenuOpen(false)} className="text-sm text-muted">Контакты</a>
-            <Button className="w-full mt-2" size="sm">Записаться</Button>
+            <Button asChild className="w-full mt-2" size="sm"><Link to="/booking">Записаться</Link></Button>
           </nav>
         )}
       </header>

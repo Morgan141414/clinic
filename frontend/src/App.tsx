@@ -5,6 +5,8 @@ import { AdminLayout } from "@/layouts/AdminLayout"
 import { HomePage } from "@/pages/public/HomePage"
 import { LoginPage } from "@/pages/admin/LoginPage"
 import { DashboardPage } from "@/pages/admin/DashboardPage"
+import { SmartBookingPage } from "@/pages/public/SmartBookingPage"
+import { RequestsPage } from "@/pages/admin/RequestsPage"
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,6 +24,7 @@ const router = createBrowserRouter([
     element: <PublicLayout />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: "booking", element: <SmartBookingPage /> },
       // Future public routes:
       // { path: "services", element: <ServicesPage /> },
       // { path: "services/:slug", element: <ServiceDetailPage /> },
@@ -31,7 +34,6 @@ const router = createBrowserRouter([
       // { path: "promotions", element: <PromotionsPage /> },
       // { path: "reviews", element: <ReviewsPage /> },
       // { path: "contacts", element: <ContactsPage /> },
-      // { path: "booking", element: <BookingPage /> },
     ],
   },
   {
@@ -43,6 +45,7 @@ const router = createBrowserRouter([
     element: <AdminLayout />,
     children: [
       { index: true, element: <DashboardPage /> },
+      { path: "requests", element: <RequestsPage /> },
       // Future admin routes:
       // { path: "patients", element: <PatientsPage /> },
       // { path: "patients/:id", element: <PatientDetailPage /> },
