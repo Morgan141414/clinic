@@ -1,13 +1,13 @@
 import { Canvas } from "@react-three/fiber"
-import { Html, OrbitControls, RoundedBox } from "@react-three/drei"
+import { Html, OrbitControls } from "@react-three/drei"
+import { Shape } from "three"
 import { useMemo, useState } from "react"
 
 type Props = { selected: string[]; onChange: (teeth: string[]) => void }
+type ToothKind = "molar" | "premolar" | "canine" | "incisor"
 
 const upper = ["18", "17", "16", "15", "14", "13", "12", "11", "21", "22", "23", "24", "25", "26", "27", "28"]
 const lower = ["48", "47", "46", "45", "44", "43", "42", "41", "31", "32", "33", "34", "35", "36", "37", "38"]
-
-type ToothKind = "molar" | "premolar" | "canine" | "incisor"
 
 function kindFor(index: number): ToothKind {
   if (index <= 2 || index >= 13) return "molar"
@@ -16,43 +16,52 @@ function kindFor(index: number): ToothKind {
   return "incisor"
 }
 
-function ToothCrown({ kind, shade }: { kind: ToothKind; shade: string }) {
-  const dimensions = kind === "molar" ? [1.2, 0.72, 1.08] : kind === "premolar" ? [0.9, 0.66, 0.88] : kind === "canine" ? [0.62, 0.7, 0.9] : [0.58, 0.68, 0.82]
-  const cuspCount = kind === "molar" ? 4 : kind === "premolar" ? 2 : 0
+function crownShape(kind: ToothKind) {
+  const shape = new Shape()
+  const profiles: Record<ToothKind, [number, number][]> = {
+    incisor: [[-0.34, -0.42], [-0.43, -0.2], [-0.4, 0.24], [-0.28, 0.42], [0.28, 0.42], [0.4, 0.24], [0.43, -0.2], [0.34, -0.42], [0, -0.48]],
+    canine: [[-0.3, -0.4], [-0.42, -0.08], [-0.3, 0.28], [0, 0.52], [0.3, 0.28], [0.42, -0.08], [0.3, -0.4], [0, -0.47]],
+    premolar: [[-0.4, -0.34], [-0.48, 0.04], [-0.3, 0.39], [0, 0.48], [0.3, 0.39], [0.48, 0.04], [0.4, -0.34], [0, -0.46]],
+    molar: [[-0.46, -0.36], [-0.55, -0.08], [-0.48, 0.3], [-0.2, 0.48], [0.18, 0.45], [0.5, 0.28], [0.55, -0.08], [0.45, -0.38], [0, -0.5]],
+  }
+  const points = profiles[kind]
+  const first = points[0]
+  if (!first) return shape
+  shape.moveTo(first[0], first[1])
+  points.slice(1).forEach(([x, y]) => shape.lineTo(x, y))
+  shape.closePath()
+  return shape
+}
 
+function Crown({ kind, active, hovered }: { kind: ToothKind; active: boolean; hovered: boolean }) {
+  const shape = useMemo(() => crownShape(kind), [kind])
+  const scale = kind === "molar" ? [1.06, 0.88, 1.02] : kind === "premolar" ? [0.9, 0.82, 0.96] : kind === "canine" ? [0.82, 0.9, 1.04] : [0.82, 0.86, 1]
+  const shade = hovered ? "#d9eef0" : "#f4f0e8"
   return (
-    <group>
-      <RoundedBox args={[1, 1, 1]} radius={0.28} smoothness={5} scale={dimensions as [number, number, number]} castShadow receiveShadow>
-        <meshStandardMaterial color={shade} roughness={0.3} metalness={0.02} />
-      </RoundedBox>
-      {cuspCount > 0 && Array.from({ length: cuspCount }).map((_, cuspIndex) => {
-        const x = cuspIndex % 2 === 0 ? -0.26 : 0.26
-        const z = cuspIndex < 2 ? -0.22 : 0.22
-        return <mesh key={cuspIndex} position={[x, 0.39, z]} scale={kind === "molar" ? [0.32, 0.12, 0.28] : [0.23, 0.1, 0.2]} castShadow>
-          <sphereGeometry args={[1, 18, 12]} />
-          <meshStandardMaterial color={shade} roughness={0.3} metalness={0.02} />
-        </mesh>
-      })}
-      {kind === "canine" && <mesh position={[0, 0.43, 0]} rotation={[0, 0, Math.PI]} scale={[0.18, 0.28, 0.16]}>
-        <coneGeometry args={[1, 1, 16]} />
-        <meshStandardMaterial color={shade} roughness={0.3} metalness={0.02} />
+    <group rotation={[Math.PI / 2, 0, 0]}>
+      {active && <mesh scale={[1.12, 1.12, 1.12]} position={[0, 0, -0.03]}>
+        <extrudeGeometry args={[shape, { depth: 0.3, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.07, bevelThickness: 0.06, curveSegments: 8 }]} />
+        <meshStandardMaterial color="#86cbd0" roughness={0.34} />
       </mesh>}
+      <mesh scale={scale as [number, number, number]} castShadow receiveShadow>
+        <extrudeGeometry args={[shape, { depth: 0.28, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.07, bevelThickness: 0.06, curveSegments: 8 }]} />
+        <meshStandardMaterial color={shade} roughness={0.27} metalness={0.01} />
+      </mesh>
     </group>
   )
 }
 
 function Tooth3D({ tooth, index, upperJaw, active, onToggle }: { tooth: string; index: number; upperJaw: boolean; active: boolean; onToggle: () => void }) {
   const [hovered, setHovered] = useState(false)
-  const kind = kindFor(index)
   const t = -Math.PI / 2 + (index / 15) * Math.PI
-  const x = Math.sin(t) * 6.2
-  const z = Math.cos(t) * 2.35
-  const shade = active ? "#18364B" : hovered ? "#d6ebed" : "#f7f4ee"
+  const x = Math.sin(t) * 5.8
+  const z = upperJaw ? 1.72 + Math.cos(t) * 1.42 : -1.72 - Math.cos(t) * 1.42
+  const kind = kindFor(index)
 
   return (
-    <group position={[x, upperJaw ? 1.05 : -1.05, z]} rotation={[0, -t * 0.18, upperJaw ? 0 : Math.PI]} onClick={(event) => { event.stopPropagation(); onToggle() }} onPointerOver={(event) => { event.stopPropagation(); setHovered(true) }} onPointerOut={() => setHovered(false)}>
-      <ToothCrown kind={kind} shade={shade} />
-      <Html position={[0, upperJaw ? -0.95 : 0.95, 0]} center distanceFactor={11} style={{ pointerEvents: "none" }}><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${active ? "bg-navy text-white" : "bg-white/95 text-navy"}`}>{tooth}</span></Html>
+    <group position={[x, 0, z]} rotation={[0, -t * 0.18 + (upperJaw ? 0 : Math.PI), 0]} onClick={(event) => { event.stopPropagation(); onToggle() }} onPointerOver={(event) => { event.stopPropagation(); setHovered(true) }} onPointerOut={() => setHovered(false)}>
+      <Crown kind={kind} active={active} hovered={hovered} />
+      {(active || hovered) && <Html position={[0, 0.55, 0]} center distanceFactor={12} style={{ pointerEvents: "none" }}><span className="rounded-full bg-white px-2 py-1 text-[10px] font-semibold text-navy shadow-sm">{tooth}</span></Html>}
     </group>
   )
 }
@@ -60,17 +69,18 @@ function Tooth3D({ tooth, index, upperJaw, active, onToggle }: { tooth: string; 
 export function PatientDental3D({ selected, onChange }: Props) {
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const toggle = (tooth: string) => onChange(selectedSet.has(tooth) ? selected.filter((item) => item !== tooth) : [...selected, tooth])
-  return <div className="relative h-[430px] w-full overflow-hidden rounded-lg bg-[#202426]" role="img" aria-label="Трёхмерная модель зубных дуг без дёсен">
-    <div className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center text-white"><p className="text-sm font-semibold tracking-wide">3D Dental Arch</p><p className="mt-1 text-xs text-white/60">Отдельные коронки · FDI-нумерация</p></div>
-    <Canvas shadows camera={{ position: [0, 13.5, 0], fov: 35 }}>
-      <color attach="background" args={["#202426"]} />
-      <ambientLight intensity={1.8} />
-      <directionalLight position={[4, 8, 8]} intensity={3.2} castShadow shadow-mapSize={[1024, 1024]} />
-      <directionalLight position={[-5, 3, 2]} intensity={1.1} />
-      {upper.map((tooth, index) => <Tooth3D key={tooth} tooth={tooth} index={index} upperJaw active={selectedSet.has(tooth)} onToggle={() => toggle(tooth)} />)}
-      {lower.map((tooth, index) => <Tooth3D key={tooth} tooth={tooth} index={index} upperJaw={false} active={selectedSet.has(tooth)} onToggle={() => toggle(tooth)} />)}
-      <OrbitControls enablePan={false} minDistance={10} maxDistance={19} minPolarAngle={Math.PI * 0.43} maxPolarAngle={Math.PI * 0.57} target={[0, 0, 0]} />
+
+  return <div className="relative h-[560px] w-full overflow-hidden rounded-lg bg-[#242729]" role="img" aria-label="Трёхмерная модель верхней и нижней зубных дуг без дёсен">
+    <div className="pointer-events-none absolute inset-x-0 top-5 z-10 text-center text-white"><p className="text-sm font-semibold tracking-wide">3D Dental Arch</p><p className="mt-1 text-xs text-white/60">Верхняя и нижняя дуга · без дёсен · FDI</p></div>
+    <Canvas orthographic shadows camera={{ position: [0, 14, 0], zoom: 48, near: 0.1, far: 100 }}>
+      <color attach="background" args={["#242729"]} />
+      <ambientLight intensity={1.75} />
+      <directionalLight position={[4, 10, 5]} intensity={2.9} castShadow shadow-mapSize={[1024, 1024]} />
+      <directionalLight position={[-5, 6, -4]} intensity={1.15} />
+      <group name="upper-arch">{upper.map((tooth, index) => <Tooth3D key={tooth} tooth={tooth} index={index} upperJaw active={selectedSet.has(tooth)} onToggle={() => toggle(tooth)} />)}</group>
+      <group name="lower-arch">{lower.map((tooth, index) => <Tooth3D key={tooth} tooth={tooth} index={index} upperJaw={false} active={selectedSet.has(tooth)} onToggle={() => toggle(tooth)} />)}</group>
+      <OrbitControls enablePan={false} minZoom={42} maxZoom={58} minPolarAngle={Math.PI * 0.47} maxPolarAngle={Math.PI * 0.53} target={[0, 0, 0]} />
     </Canvas>
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[11px] text-white/55">Нажмите на зуб · перетащите для осмотра · колёсико для масштаба</div>
+    <div className="pointer-events-none absolute inset-x-0 bottom-4 text-center text-[11px] text-white/55">Нажмите на зуб, чтобы выбрать несколько · перетяните для осмотра</div>
   </div>
 }
