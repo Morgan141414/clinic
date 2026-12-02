@@ -12,6 +12,8 @@ from .domain import (
     PublicBookingStatus,
     SmartBookingRequest,
     SmartBookingStatus,
+    SmartBookingStatusHistory,
+    NotificationOutbox,
     RefreshSession,
     Role,
     ToothState,
@@ -21,6 +23,6 @@ from .domain import (
 
 __all__ = [
     "Appointment", "AppointmentStatus", "Clinic", "Diagnosis", "Doctor",
-    "MedicalRecordVersion", "Patient", "PatientConsent", "Permission", "PublicBookingRequest", "PublicBookingStatus", "SmartBookingRequest", "SmartBookingStatus", "RefreshSession", "Role",
+    "MedicalRecordVersion", "Patient", "PatientConsent", "Permission", "PublicBookingRequest", "PublicBookingStatus", "SmartBookingRequest", "SmartBookingStatus", "SmartBookingStatusHistory", "NotificationOutbox", "RefreshSession", "Role",
     "ToothState", "ToothSurfaceState", "User",
 ]

@@ -164,6 +164,11 @@ class SmartBookingResponse(DemoModel):
     created_at: datetime
 
 
+class SmartBookingStatusUpdate(DemoModel):
+    status: Literal["received", "in_review", "confirmed", "declined"]
+    reason: str | None = Field(default=None, max_length=2000)
+
+
 class TreatmentItem(DemoModel):
     procedure: str
     tooth: str | None = None

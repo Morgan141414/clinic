@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -11,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth_api import require_domain_permission
 from .core.config import get_settings
 from .db.session import get_db_session
-from .models.domain import Clinic, SmartBookingRequest, SmartBookingStatus
-from .schemas import SmartBookingCreate, SmartBookingResponse
+from .models.domain import Clinic, NotificationOutbox, SmartBookingRequest, SmartBookingStatus
+from .schemas import SmartBookingCreate, SmartBookingResponse, SmartBookingStatusUpdate
 from .security import AuthenticatedUser
+from .services.smart_booking_workflow import transition_smart_booking
 
 router = APIRouter(prefix="/booking", tags=["smart-booking"])
 
@@ -93,6 +95,18 @@ async def create_smart_booking(
         marketing_consent=payload.marketing_consent,
     )
     session.add(item)
+    await session.flush()
+    session.add(NotificationOutbox(
+        clinic_id=clinic_id,
+        event_type="smart_booking.received",
+        entity_type="smart_booking_request",
+        entity_id=item.id,
+        channel="internal",
+        payload={"request_id": str(item.id), "priority": item.priority},
+        status="pending",
+        available_at=datetime.now(timezone.utc),
+        dedupe_key=f"smart_booking:{item.id}:received",
+    ))
     await session.commit()
     await session.refresh(item)
     return to_response(item)
@@ -133,20 +147,17 @@ async def get_smart_booking(
 @router.patch("/requests/{request_id}/status", response_model=SmartBookingResponse)
 async def update_smart_booking_status(
     request_id: UUID,
-    status_value: SmartBookingStatus,
+    payload: SmartBookingStatusUpdate,
     session: AsyncSession = Depends(get_db_session),
     scope: AuthenticatedUser | None = Depends(require_domain_permission("appointments:write")),
 ) -> SmartBookingResponse:
     clinic_id = scope.clinic_id if scope else await resolve_clinic_id(session)
-    item = await session.scalar(
-        select(SmartBookingRequest).where(
-            SmartBookingRequest.id == request_id,
-            SmartBookingRequest.clinic_id == clinic_id,
-        )
+    item = await transition_smart_booking(
+        session,
+        request_id=request_id,
+        clinic_id=clinic_id,
+        target=SmartBookingStatus(payload.status),
+        actor_user_id=scope.id if scope else None,
+        reason=payload.reason,
     )
-    if item is None:
-        raise HTTPException(status_code=404, detail="Booking request not found")
-    item.status = status_value
-    await session.commit()
-    await session.refresh(item)
     return to_response(item)
