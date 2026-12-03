@@ -21,7 +21,7 @@ class PublicBookingService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def create(self, payload: PublicBookingCreate, *, clinic_id: UUID) -> UUID:
+    async def create(self, payload: PublicBookingCreate, *, clinic_id: UUID, idempotency_key: str | None = None) -> UUID:
         request = PublicBookingRequest(
             clinic_id=clinic_id,
             service_code=payload.service,
@@ -31,6 +31,7 @@ class PublicBookingService:
             contact_phone=payload.contact.phone,
             contact_email=payload.contact.email,
             status=PublicBookingStatus.RECEIVED,
+            idempotency_key=idempotency_key,
         )
         self.session.add(request)
         await self.session.flush()

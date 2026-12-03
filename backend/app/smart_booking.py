@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,10 +74,20 @@ def to_response(item: SmartBookingRequest) -> SmartBookingResponse:
 async def create_smart_booking(
     payload: SmartBookingCreate,
     request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
     session: AsyncSession = Depends(get_db_session),
 ) -> SmartBookingResponse:
     """Create a structured intake request; never creates a diagnosis or patient."""
     clinic_id = await resolve_clinic_id(session)
+    if idempotency_key:
+        existing = await session.scalar(
+            select(SmartBookingRequest).where(
+                SmartBookingRequest.clinic_id == clinic_id,
+                SmartBookingRequest.idempotency_key == idempotency_key,
+            )
+        )
+        if existing is not None:
+            return to_response(existing)
     item = SmartBookingRequest(
         clinic_id=clinic_id,
         scenario=payload.scenario,
@@ -93,6 +103,7 @@ async def create_smart_booking(
         consent_version=payload.consent_version,
         medical_consent=payload.medical_consent,
         marketing_consent=payload.marketing_consent,
+        idempotency_key=idempotency_key,
     )
     session.add(item)
     await session.flush()

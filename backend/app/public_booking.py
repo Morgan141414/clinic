@@ -9,14 +9,14 @@ from __future__ import annotations
 from functools import lru_cache
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .core.config import get_settings
 from .db.session import get_db_session
-from .models.domain import Doctor
+from .models.domain import Doctor, PublicBookingRequest
 from .rate_limit import InMemoryRateLimiter, RateLimiter, build_public_booking_limiter
 from .schemas import PublicBookingAcknowledgement, PublicBookingCreate
 from .services.public_booking import PublicBookingService
@@ -57,6 +57,7 @@ def _client_key(request: Request) -> str:
 async def create_public_booking(
     payload: PublicBookingCreate,
     request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=128),
     session: AsyncSession = Depends(get_db_session),
     limiter: RateLimiter = Depends(get_public_booking_limiter),
 ) -> PublicBookingAcknowledgement:
@@ -94,8 +95,17 @@ async def create_public_booking(
     )
     if doctor is None:
         raise HTTPException(status_code=400, detail="The requested booking option is unavailable")
+    if idempotency_key:
+        existing_id = await session.scalar(
+            select(PublicBookingRequest.id).where(
+                PublicBookingRequest.clinic_id == clinic_id,
+                PublicBookingRequest.idempotency_key == idempotency_key,
+            )
+        )
+        if existing_id is not None:
+            return PublicBookingAcknowledgement(reference=existing_id)
     try:
-        reference = await PublicBookingService(session).create(payload, clinic_id=clinic_id)
+        reference = await PublicBookingService(session).create(payload, clinic_id=clinic_id, idempotency_key=idempotency_key)
     except SQLAlchemyError as exc:
         await session.rollback()
         raise HTTPException(status_code=503, detail="Public booking is temporarily unavailable") from exc
