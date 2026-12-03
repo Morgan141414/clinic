@@ -31,6 +31,34 @@ class SmartBookingStatus(StrEnum):
     DECLINED = "declined"
 
 
+class AuditEvent(Base):
+    """Append-only domain audit event envelope.
+
+    Payload is intentionally JSON metadata, not a replacement for the
+    immutable clinical record.  Writers should only insert rows and must not
+    update or delete them in application code.
+    """
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        Index("ix_audit_events_clinic_occurred", "clinic_id", "occurred_at"),
+        Index("ix_audit_events_entity_occurred", "entity_type", "entity_id", "occurred_at"),
+        Index("ix_audit_events_actor_occurred", "actor_user_id", "occurred_at"),
+        UniqueConstraint("clinic_id", "event_key", name="uq_audit_events_clinic_event_key"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    clinic_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("clinics.id", ondelete="RESTRICT"), nullable=False, index=True)
+    actor_user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    event_key: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    event_metadata: Mapped[dict] = mapped_column("metadata", JSON, default=dict, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 class Clinic(Base):
     __tablename__ = "clinics"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -145,6 +173,7 @@ class PublicBookingRequest(Base):
     __table_args__ = (
         Index("ix_public_booking_requests_clinic_created", "clinic_id", "created_at"),
         Index("ix_public_booking_requests_doctor_starts_at", "doctor_id", "starts_at"),
+        UniqueConstraint("clinic_id", "idempotency_key", name="uq_public_booking_requests_clinic_idempotency_key"),
         CheckConstraint(
             "status IN ('received', 'confirmed', 'declined')",
             name="ck_public_booking_requests_status",
@@ -160,6 +189,7 @@ class PublicBookingRequest(Base):
     contact_phone: Mapped[str] = mapped_column(String(32), nullable=False)
     contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     status: Mapped[PublicBookingStatus] = mapped_column(String(20), default=PublicBookingStatus.RECEIVED, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     consent: Mapped["PatientConsent"] = relationship(back_populates="booking_request", uselist=False, cascade="all, delete-orphan")
 
@@ -171,6 +201,7 @@ class SmartBookingRequest(Base):
     __table_args__ = (
         Index("ix_smart_booking_requests_clinic_created", "clinic_id", "created_at"),
         Index("ix_smart_booking_requests_clinic_status", "clinic_id", "status"),
+        UniqueConstraint("clinic_id", "idempotency_key", name="uq_smart_booking_requests_clinic_idempotency_key"),
         CheckConstraint(
             "status IN ('received', 'in_review', 'confirmed', 'declined')",
             name="ck_smart_booking_requests_status",
@@ -192,6 +223,7 @@ class SmartBookingRequest(Base):
     consent_version: Mapped[str] = mapped_column(String(64), nullable=False)
     medical_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     marketing_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 

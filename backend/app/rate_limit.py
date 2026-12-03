@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import defaultdict, deque
-from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 
@@ -74,6 +73,24 @@ class RedisRateLimiter:
         return count <= limit
 
 
+def build_rate_limiter(*, demo_mode: bool, redis_url: str | None, prefix: str) -> RateLimiter:
+    """Build a limiter for any unauthenticated boundary.
+
+    Demo mode may use a process-local limiter. Non-demo mode fails closed when
+    Redis is unavailable; it never silently falls back to local state.
+    """
+
+    if demo_mode:
+        return InMemoryRateLimiter()
+    if not redis_url:
+        raise RuntimeError("A Redis URL is required for rate limiting outside demo mode")
+    try:
+        from redis.asyncio import Redis
+    except ImportError as exc:  # pragma: no cover - deployment configuration
+        raise RuntimeError("The redis package is required outside demo mode") from exc
+    return RedisRateLimiter(Redis.from_url(redis_url, decode_responses=True), prefix=prefix)
+
+
 def build_public_booking_limiter(*, demo_mode: bool, redis_url: str | None) -> RateLimiter:
     """Build the configured boundary and fail closed without production Redis.
 
@@ -82,12 +99,8 @@ def build_public_booking_limiter(*, demo_mode: bool, redis_url: str | None) -> R
     explicit instead of silently falling back to a local counter.
     """
 
-    if demo_mode:
-        return InMemoryRateLimiter()
-    if not redis_url:
-        raise RuntimeError("A Redis URL is required for public booking rate limiting")
-    try:
-        from redis.asyncio import Redis
-    except ImportError as exc:  # pragma: no cover - deployment configuration
-        raise RuntimeError("The redis package is required outside demo mode") from exc
-    return RedisRateLimiter(Redis.from_url(redis_url, decode_responses=True))
+    return build_rate_limiter(
+        demo_mode=demo_mode,
+        redis_url=redis_url,
+        prefix="clinic:rate-limit:public-booking:",
+    )

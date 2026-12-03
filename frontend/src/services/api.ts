@@ -7,14 +7,15 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public detail?: string
+    public detail?: string,
+    public cause?: unknown
   ) {
     super(message)
     this.name = "ApiError"
   }
 }
 
-interface AuthTokens {
+export interface AuthTokens {
   access_token: string
   refresh_token: string
   token_type: string
@@ -22,21 +23,57 @@ interface AuthTokens {
 
 const TOKEN_KEY = "dental_atelier_tokens"
 
+export function isApiError(error: unknown): error is ApiError {
+  return error instanceof ApiError
+}
+
+export function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (error instanceof Error && error.name === "AbortError")
+  )
+}
+
+function isAuthTokens(value: unknown): value is AuthTokens {
+  if (!value || typeof value !== "object") return false
+  const tokens = value as Record<string, unknown>
+  return (
+    typeof tokens.access_token === "string" &&
+    tokens.access_token.length > 0 &&
+    typeof tokens.refresh_token === "string" &&
+    tokens.refresh_token.length > 0 &&
+    typeof tokens.token_type === "string" &&
+    tokens.token_type.length > 0
+  )
+}
+
 function readTokens(): AuthTokens | null {
   try {
     const raw = localStorage.getItem(TOKEN_KEY)
-    return raw ? (JSON.parse(raw) as AuthTokens) : null
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (isAuthTokens(parsed)) return parsed
+    clearTokens()
+    return null
   } catch {
+    clearTokens()
     return null
   }
 }
 
 function writeTokens(tokens: AuthTokens): void {
+  if (!isAuthTokens(tokens)) {
+    throw new ApiError("Invalid authentication response", 0)
+  }
   localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens))
 }
 
 export function clearTokens(): void {
-  localStorage.removeItem(TOKEN_KEY)
+  try {
+    localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Storage may be unavailable or read-only; the in-memory auth flow still ends.
+  }
 }
 
 export function hasTokens(): boolean {
@@ -52,13 +89,24 @@ async function rawRequest<T>(
   const headers = new Headers(init.headers)
   if (!headers.has("Accept")) headers.set("Accept", "application/json")
 
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  } catch (error) {
+    if (isAbortError(error)) throw error
+    throw new ApiError("Не удалось подключиться к серверу", 0, undefined, error)
+  }
 
   if (!response.ok) {
     let detail = `API error: ${response.status}`
     try {
-      const payload = (await response.json()) as { detail?: string }
-      if (payload.detail) detail = payload.detail
+      const payload: unknown = await response.json()
+      if (payload && typeof payload === "object") {
+        const payloadDetail = (payload as { detail?: unknown }).detail
+        if (typeof payloadDetail === "string" && payloadDetail.length > 0) {
+          detail = payloadDetail
+        }
+      }
     } catch {
       // keep HTTP status as error
     }
@@ -72,7 +120,10 @@ async function rawRequest<T>(
 async function refreshAccessToken(): Promise<AuthTokens | null> {
   if (!refreshPromise) {
     const current = readTokens()
-    if (!current) return null
+    if (!current?.refresh_token) {
+      clearTokens()
+      return null
+    }
     refreshPromise = rawRequest<AuthTokens>("/auth/refresh", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -96,7 +147,7 @@ async function refreshAccessToken(): Promise<AuthTokens | null> {
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
-  retry = true
+  allowRefreshRetry = true
 ): Promise<T> {
   const tokens = readTokens()
   const headers = new Headers(init.headers)
@@ -109,10 +160,14 @@ export async function apiRequest<T>(
     return await rawRequest<T>(path, { ...init, headers })
   } catch (error) {
     if (
-      retry &&
-      error instanceof ApiError &&
+      allowRefreshRetry &&
+      path !== "/auth/login" &&
+      path !== "/auth/refresh" &&
+      path !== "/auth/logout" &&
+      isApiError(error) &&
       error.status === 401 &&
-      tokens
+      tokens?.access_token &&
+      tokens.refresh_token
     ) {
       const refreshed = await refreshAccessToken()
       if (refreshed) return apiRequest<T>(path, init, false)
@@ -157,8 +212,8 @@ export interface CurrentUser {
   clinic_id: string | null
 }
 
-export function fetchCurrentUser(): Promise<CurrentUser> {
-  return apiRequest<CurrentUser>("/auth/me")
+export function fetchCurrentUser(signal?: AbortSignal): Promise<CurrentUser> {
+  return apiRequest<CurrentUser>("/auth/me", { signal })
 }
 
 // Domain API
